@@ -21,7 +21,7 @@ Os TXT aprovados ficam em `./notes/`.
 2. Confira o rascunho. O app lista perguntas se faltar informação.
 3. Complemente falando ou digitando: o texto novo é incorporado ao rascunho (o rascunho também é editável à mão).
 4. Trocar o **Formato** reescreve o rascunho atual (tópicos, prompt, resumido, completo, completo + sugestões).
-5. **Aprovar e salvar** grava o TXT; também há Copiar, Baixar e Ouvir (leitura em voz alta pelo navegador).
+5. O LLM sugere um **título** (editável), que vira o nome do arquivo. **Aprovar e salvar** grava o TXT; também há Copiar, Baixar e Ouvir (leitura em voz alta pelo navegador).
 
 ## Glossário
 

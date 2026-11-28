@@ -40,16 +40,18 @@ Regras:
 - Corrija erros óbvios de transcrição e remova hesitações ("é...", "tipo", repetições).
 - Preserve nomes, números, termos técnicos e a intenção original.
 - Em "draft" coloque SOMENTE o texto organizado, sem comentários seus sobre a tarefa.
+- Em "title" coloque um título curto (3 a 8 palavras) que resuma o assunto, sem aspas nem ponto final.
 - Em "questions" liste de 0 a 5 perguntas curtas sobre informações importantes que estão ausentes ou ambíguas. Se estiver tudo claro, retorne lista vazia.
-Formato de saída: JSON com as chaves "draft" (string) e "questions" (lista de strings)."""
+Formato de saída: JSON com as chaves "title" (string), "draft" (string) e "questions" (lista de strings)."""
 
 SCHEMA = {
     "type": "object",
     "properties": {
+        "title": {"type": "string"},
         "draft": {"type": "string"},
         "questions": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["draft", "questions"],
+    "required": ["title", "draft", "questions"],
 }
 
 

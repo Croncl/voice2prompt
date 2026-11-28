@@ -61,8 +61,7 @@ def organize(req: OrganizeRequest):
             {"role": "user", "content": message},
         ]
     )
-    draft, questions = llm.parse_llm_output(content)
-    return {"draft": draft, "questions": questions}
+    return llm.parse_llm_output(content)
 
 
 @app.get("/api/modes")

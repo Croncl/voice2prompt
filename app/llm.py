@@ -31,12 +31,13 @@ def call_ollama(messages: list[dict]) -> str:
     return resp.json().get("message", {}).get("content", "")
 
 
-def parse_llm_output(content: str) -> tuple[str, list[str]]:
-    """Extrai (draft, questions) do JSON do LLM; se não for JSON, usa o texto bruto."""
+def parse_llm_output(content: str) -> dict:
+    """Extrai title, draft e questions do JSON do LLM; se não for JSON, usa o texto bruto."""
     try:
         data = json.loads(content)
         draft = str(data.get("draft", "")).strip()
         questions = [str(q).strip() for q in data.get("questions", []) if str(q).strip()]
+        title = " ".join(str(data.get("title", "")).split()).strip(" .\"'")[:80]
     except (json.JSONDecodeError, AttributeError, TypeError):
-        return content.strip(), []
-    return draft, questions
+        return {"title": "", "draft": content.strip(), "questions": []}
+    return {"title": title, "draft": draft, "questions": questions}

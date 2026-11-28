@@ -17,6 +17,7 @@
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   label { color:var(--muted); font-size:14px; }
   select, textarea, button { font:inherit; color:inherit; }
+  input[type=text] { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; }
   select, textarea { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; }
   select { width:auto; }
   textarea { min-height:90px; resize:vertical; }
@@ -58,6 +59,8 @@
   </section>
 
   <section id="result" class="card hidden">
+    <label for="title">Título (vira o nome do arquivo)</label>
+    <input id="title" type="text" placeholder="Sugerido pelo LLM">
     <label for="draft">Rascunho organizado (editável)</label>
     <textarea id="draft"></textarea>
     <div id="qbox" class="hidden">
@@ -75,7 +78,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false, whisperReady: false };
+const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false, whisperReady: false, titleEdited: false };
 
 function setStatus(msg, kind) {
   const el = $('status');
@@ -172,6 +175,7 @@ async function organize() {
     });
     state.draft = data.draft;
     $('draft').value = data.draft;
+    if (data.title && !state.titleEdited) $('title').value = data.title;
     $('input').value = '';
     $('result').classList.remove('hidden');
     $('questions').innerHTML = '';
@@ -197,7 +201,7 @@ async function save() {
     const r = await api('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, name: $('title').value.trim() || null }),
     });
     setStatus('Salvo: notes/' + r.file);
   } catch (e) { setStatus(e.message, 'err'); }
@@ -237,6 +241,8 @@ function reset() {
   state.draft = null;
   $('input').value = '';
   $('draft').value = '';
+  $('title').value = '';
+  state.titleEdited = false;
   $('result').classList.add('hidden');
   setStatus('');
 }
@@ -248,6 +254,7 @@ $('speak').addEventListener('click', speak);
 $('copy').addEventListener('click', copy);
 $('download').addEventListener('click', download);
 $('reset').addEventListener('click', reset);
+$('title').addEventListener('input', () => { state.titleEdited = $('title').value.trim() !== ''; });
 $('draft').addEventListener('input', () => { state.draft = $('draft').value; });
 $('mode').addEventListener('change', () => { if (state.draft && !state.busy) organize(); });
 

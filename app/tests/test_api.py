@@ -26,12 +26,12 @@ def test_organize(client, monkeypatch):
 
     def fake(messages):
         sent["messages"] = messages
-        return '{"draft": "organizado", "questions": ["Qual prazo?"]}'
+        return '{"title": "Prazo", "draft": "organizado", "questions": ["Qual prazo?"]}'
 
     monkeypatch.setattr(llm, "call_ollama", fake)
     r = client.post("/api/organize", json={"mode": "topicos", "notes": ["fala"]})
     assert r.status_code == 200
-    assert r.json() == {"draft": "organizado", "questions": ["Qual prazo?"]}
+    assert r.json() == {"title": "Prazo", "draft": "organizado", "questions": ["Qual prazo?"]}
     assert sent["messages"][0]["role"] == "system"
     assert "fala" in sent["messages"][1]["content"]
 
