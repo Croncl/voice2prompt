@@ -60,6 +60,26 @@ A mesma interface web funciona no navegador do celular. Duas condições:
 
 Tudo roda localmente: áudio, transcrição e LLM não saem da máquina. Por padrão a porta só escuta em `127.0.0.1`.
 
-## Observação sobre permissões
+## Desenvolvimento
 
-No Linux o Docker roda como root e os arquivos em `./notes` ficam com dono root. Se incomodar: `sudo chown -R $USER notes`.
+```bash
+cd app
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest           # testes (não precisam de Ollama nem do Whisper)
+.venv/bin/ruff check .     # lint
+.venv/bin/ruff format .    # formatação
+```
+
+Organização do código em `app/`:
+
+| Arquivo | O quê |
+|---|---|
+| `main.py` | rotas FastAPI |
+| `config.py` | variáveis de ambiente |
+| `stt.py` | transcrição (faster-whisper) |
+| `prompts.py` | formatos e instruções do LLM |
+| `llm.py` | chamada ao Ollama e leitura da resposta |
+| `notes.py` | gravação dos TXT |
+
+O container roda com o usuário `UID`/`GID` do `.env` (padrão 1000), então os arquivos em `./notes` ficam com o seu usuário como dono.
