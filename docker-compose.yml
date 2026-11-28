@@ -50,6 +50,7 @@ services:
       WHISPER_COMPUTE: ${WHISPER_COMPUTE:-int8}
       LANGUAGE: ${LANGUAGE:-pt}
       MAX_AUDIO_MB: ${MAX_AUDIO_MB:-50}
+      PRELOAD_WHISPER: ${PRELOAD_WHISPER:-1}
       TZ: ${TZ:-America/Sao_Paulo}
     volumes:
       - ./notes:/data/notes

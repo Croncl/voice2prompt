@@ -32,11 +32,14 @@
   #status.err { color:var(--rec); }
   ul { margin:0; padding-left:20px; }
   .hidden { display:none; }
+  header { justify-content:space-between; }
+  #health { color:var(--muted); font-size:13px; }
+  #health.err { color:var(--rec); }
 </style>
 </head>
 <body>
 <main>
-  <h1>🎙️ voice2prompt</h1>
+  <header class="row"><h1>🎙️ voice2prompt</h1><span id="health"></span></header>
 
   <section class="card">
     <button id="rec" class="primary">● Gravar</button>
@@ -78,7 +81,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false };
+const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false, whisperReady: false };
 
 function setStatus(msg, kind) {
   const el = $('status');
@@ -137,7 +140,7 @@ async function toggleRec() {
 async function transcribe(blob) {
   if (blob.size < 1000) { setStatus('Áudio muito curto.', 'err'); return; }
   setBusy(true);
-  setStatus('Transcrevendo (a primeira vez baixa o modelo)', 'busy');
+  setStatus(state.whisperReady ? 'Transcrevendo' : 'Transcrevendo (o Whisper ainda está carregando)', 'busy');
   try {
     const fd = new FormData();
     fd.append('audio', blob, 'rec.webm');
@@ -254,10 +257,22 @@ $('reset').addEventListener('click', reset);
 $('draft').addEventListener('input', () => { state.draft = $('draft').value; });
 $('mode').addEventListener('change', () => { if (state.draft && !state.busy) organize(); });
 
-api('/api/health').then((h) => {
-  if (!h.ollama) setStatus('Ollama ainda não respondeu. Aguarde o container subir.', 'err');
-  else if (!h.model_ready) setStatus('Modelo "' + h.llm_model + '" ainda sendo baixado (serviço ollama-pull).', 'err');
-}).catch(() => {});
+// ---------- estado dos serviços
+async function checkHealth() {
+  let h;
+  try { h = await api('/api/health'); } catch (e) { setTimeout(checkHealth, 5000); return; }
+  state.whisperReady = h.whisper_ready;
+  const parts = [];
+  let err = false;
+  if (!h.ollama) { parts.push('Ollama ainda não respondeu'); err = true; }
+  else if (!h.model_ready) { parts.push('baixando o LLM "' + h.llm_model + '" (ollama-pull)'); err = true; }
+  if (h.whisper_error) { parts.push('Whisper falhou: ' + h.whisper_error); err = true; }
+  else if (!h.whisper_ready) parts.push('carregando o Whisper "' + h.whisper_model + '"…');
+  $('health').textContent = parts.length ? parts.join(' · ') : '✓ pronto';
+  $('health').className = err ? 'err' : '';
+  if (!h.ollama || !h.model_ready || (!h.whisper_ready && !h.whisper_error)) setTimeout(checkHealth, 3000);
+}
+checkHealth();
 </script>
 </body>
 </html>

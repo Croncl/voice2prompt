@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -17,7 +18,15 @@ import notes
 import stt
 from prompts import SYSTEM, OrganizeRequest, build_user_message
 
-app = FastAPI(title="voice2prompt")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if config.PRELOAD_WHISPER:
+        stt.preload_in_background()
+    yield
+
+
+app = FastAPI(title="voice2prompt", lifespan=lifespan)
 
 
 @app.post("/api/transcribe")
@@ -72,6 +81,8 @@ def health():
         "whisper_model": config.WHISPER_MODEL,
         "ollama": False,
         "model_ready": False,
+        "whisper_ready": stt.is_ready(),
+        "whisper_error": stt.load_error,
     }
     try:
         r = httpx.get(f"{config.OLLAMA_URL}/api/tags", timeout=5)

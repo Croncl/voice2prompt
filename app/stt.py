@@ -1,11 +1,15 @@
 """Transcrição de fala com faster-whisper."""
 
+import logging
 import threading
 
 import config
 
+log = logging.getLogger("voice2prompt.stt")
+
 _whisper = None
 _whisper_lock = threading.Lock()
+load_error: str | None = None
 
 
 def get_whisper():
@@ -22,6 +26,27 @@ def get_whisper():
                 download_root=config.MODELS_DIR,
             )
         return _whisper
+
+
+def is_ready() -> bool:
+    return _whisper is not None
+
+
+def preload_in_background() -> threading.Thread:
+    """Carrega o modelo numa thread, para a primeira gravação não esperar o download."""
+
+    def run():
+        global load_error
+        try:
+            get_whisper()
+            log.info("Whisper '%s' carregado.", config.WHISPER_MODEL)
+        except Exception as exc:  # noqa: BLE001
+            load_error = str(exc)
+            log.exception("Falha ao carregar o Whisper")
+
+    thread = threading.Thread(target=run, name="whisper-preload", daemon=True)
+    thread.start()
+    return thread
 
 
 def transcribe_file(path: str) -> str:

@@ -11,7 +11,7 @@ cp .env.example .env     # ajuste se quiser
 docker compose up -d --build
 ```
 
-Abra http://localhost:8000. Na primeira execução o `ollama-pull` baixa o LLM e o Whisper baixa o modelo na primeira transcrição; depois fica em cache nos volumes.
+Abra http://localhost:8000. Na primeira execução o `ollama-pull` baixa o LLM e o app baixa e carrega o Whisper logo ao iniciar (o estado aparece no topo da página); depois fica em cache nos volumes.
 
 Os TXT aprovados ficam em `./notes/`.
 

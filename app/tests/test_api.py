@@ -68,3 +68,21 @@ def test_health_sem_ollama(client, monkeypatch):
     assert r.status_code == 200
     assert r.json()["ollama"] is False
     assert r.json()["model_ready"] is False
+
+
+def test_health_informa_whisper(client, monkeypatch):
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("x")))
+    monkeypatch.setattr(stt, "_whisper", None)
+    assert client.get("/api/health").json()["whisper_ready"] is False
+    monkeypatch.setattr(stt, "_whisper", object())
+    assert client.get("/api/health").json()["whisper_ready"] is True
+
+
+def test_preload_registra_erro(monkeypatch):
+    def falha():
+        raise RuntimeError("sem rede")
+
+    monkeypatch.setattr(stt, "get_whisper", falha)
+    monkeypatch.setattr(stt, "load_error", None)
+    stt.preload_in_background().join(timeout=5)
+    assert stt.load_error == "sem rede"
