@@ -1,0 +1,67 @@
+"""Instruções enviadas ao LLM."""
+
+from pydantic import BaseModel
+
+MODES = {
+    "prompt": (
+        "Transforme o conteúdo em um prompt claro e bem estruturado para enviar a uma IA, "
+        "com objetivo, contexto, requisitos, restrições e formato de saída esperado. "
+        "Inclua apenas o que foi dito."
+    ),
+    "topicos": (
+        "Organize o conteúdo em uma estrutura hierárquica de tópicos e subtópicos, "
+        "em markdown com '-' e indentação."
+    ),
+    "resumido": ("Escreva uma versão resumida e organizada: curta, mas com todas as informações principais."),
+    "completo": (
+        "Escreva uma versão completa e bem organizada, em seções com títulos, "
+        "preservando todos os detalhes ditos."
+    ),
+    "sugestoes": (
+        "Escreva uma versão organizada do que foi dito e, depois, acrescente uma seção "
+        "separada '## Sugestões' com ideias e melhorias suas. As sugestões devem ficar "
+        "claramente separadas do que o usuário disse."
+    ),
+}
+
+SYSTEM = """Você organiza ideias faladas por um usuário (transcritas por reconhecimento de voz).
+Regras:
+- Responda em português do Brasil, a menos que o usuário fale em outro idioma.
+- NÃO invente fatos, requisitos ou detalhes que o usuário não disse (exceto na seção de sugestões, quando pedida).
+- Corrija erros óbvios de transcrição e remova hesitações ("é...", "tipo", repetições).
+- Preserve nomes, números, termos técnicos e a intenção original.
+- Em "draft" coloque SOMENTE o texto organizado, sem comentários seus sobre a tarefa.
+- Em "questions" liste de 0 a 5 perguntas curtas sobre informações importantes que estão ausentes ou ambíguas. Se estiver tudo claro, retorne lista vazia.
+Formato de saída: JSON com as chaves "draft" (string) e "questions" (lista de strings)."""
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "draft": {"type": "string"},
+        "questions": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["draft", "questions"],
+}
+
+
+class OrganizeRequest(BaseModel):
+    mode: str = "topicos"
+    notes: list[str] = []
+    draft: str | None = None
+    addition: str | None = None
+
+
+def build_user_message(req: OrganizeRequest) -> str:
+    instruction = MODES.get(req.mode, MODES["topicos"])
+    notes = "\n".join(f"{i}. {n}" for i, n in enumerate(req.notes, 1) if n.strip())
+    if not req.draft:
+        return f"Modo: {instruction}\n\nFalas do usuário, em ordem:\n{notes}"
+    addition = (req.addition or "").strip() or (
+        "Reescreva o texto atual no formato do modo selecionado, sem perder informações."
+    )
+    return (
+        f"Modo: {instruction}\n\n"
+        f"Texto atual:\n{req.draft}\n\n"
+        f"Novo ajuste do usuário (incorpore ao texto, mantendo o que não foi contestado):\n{addition}\n\n"
+        f"Histórico das falas, para contexto:\n{notes}"
+    )
