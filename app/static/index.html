@@ -45,13 +45,7 @@
     <button id="rec" class="primary">● Gravar</button>
     <div class="row">
       <label for="mode">Formato</label>
-      <select id="mode">
-        <option value="topicos">Tópicos</option>
-        <option value="prompt">Prompt para IA</option>
-        <option value="resumido">Resumido</option>
-        <option value="completo">Completo</option>
-        <option value="sugestoes">Completo + sugestões</option>
-      </select>
+      <select id="mode"><option value="topicos">Tópicos</option></select>
       <label><input type="checkbox" id="auto" checked> organizar ao terminar de gravar</label>
     </div>
     <label for="input">O que você falou (edite ou digite aqui; vira o ajuste após o primeiro rascunho)</label>
@@ -256,6 +250,19 @@ $('download').addEventListener('click', download);
 $('reset').addEventListener('click', reset);
 $('draft').addEventListener('input', () => { state.draft = $('draft').value; });
 $('mode').addEventListener('change', () => { if (state.draft && !state.busy) organize(); });
+
+// ---------- formatos (config/modes.json)
+async function loadModes() {
+  try {
+    const modes = await api('/api/modes');
+    const sel = $('mode');
+    const current = sel.value;
+    sel.innerHTML = '';
+    modes.forEach((m) => sel.appendChild(new Option(m.label, m.id)));
+    if (modes.some((m) => m.id === current)) sel.value = current;
+  } catch (e) { /* mantém a opção padrão */ }
+}
+loadModes();
 
 // ---------- estado dos serviços
 async function checkHealth() {

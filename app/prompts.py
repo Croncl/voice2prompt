@@ -2,27 +2,36 @@
 
 from pydantic import BaseModel
 
-MODES = {
-    "prompt": (
-        "Transforme o conteúdo em um prompt claro e bem estruturado para enviar a uma IA, "
-        "com objetivo, contexto, requisitos, restrições e formato de saída esperado. "
-        "Inclua apenas o que foi dito."
-    ),
-    "topicos": (
-        "Organize o conteúdo em uma estrutura hierárquica de tópicos e subtópicos, "
-        "em markdown com '-' e indentação."
-    ),
-    "resumido": ("Escreva uma versão resumida e organizada: curta, mas com todas as informações principais."),
-    "completo": (
-        "Escreva uma versão completa e bem organizada, em seções com títulos, "
-        "preservando todos os detalhes ditos."
-    ),
-    "sugestoes": (
-        "Escreva uma versão organizada do que foi dito e, depois, acrescente uma seção "
-        "separada '## Sugestões' com ideias e melhorias suas. As sugestões devem ficar "
-        "claramente separadas do que o usuário disse."
-    ),
-}
+# Formatos padrão; o usuário pode trocar/estender em config/modes.json (ver userconf.py).
+DEFAULT_MODES = [
+    {
+        "id": "topicos",
+        "label": "Tópicos",
+        "instruction": "Organize o conteúdo em uma estrutura hierárquica de tópicos e subtópicos, em markdown com '-' e indentação.",
+    },
+    {
+        "id": "prompt",
+        "label": "Prompt para IA",
+        "instruction": "Transforme o conteúdo em um prompt claro e bem estruturado para enviar a uma IA, com objetivo, contexto, requisitos, restrições e formato de saída esperado. Inclua apenas o que foi dito.",
+    },
+    {
+        "id": "resumido",
+        "label": "Resumido",
+        "instruction": "Escreva uma versão resumida e organizada: curta, mas com todas as informações principais.",
+    },
+    {
+        "id": "completo",
+        "label": "Completo",
+        "instruction": "Escreva uma versão completa e bem organizada, em seções com títulos, preservando todos os detalhes ditos.",
+    },
+    {
+        "id": "sugestoes",
+        "label": "Completo + sugestões",
+        "instruction": "Escreva uma versão organizada do que foi dito e, depois, acrescente uma seção separada '## Sugestões' com ideias e melhorias suas. As sugestões devem ficar claramente separadas do que o usuário disse.",
+    },
+]
+
+MODES = {m["id"]: m["instruction"] for m in DEFAULT_MODES}
 
 SYSTEM = """Você organiza ideias faladas por um usuário (transcritas por reconhecimento de voz).
 Regras:
@@ -59,8 +68,17 @@ def glossary_block(terms: list[str]) -> str:
     )
 
 
-def build_user_message(req: OrganizeRequest, glossary: list[str] | None = None) -> str:
-    instruction = MODES.get(req.mode, MODES["topicos"])
+def pick_instruction(mode: str, modes: dict[str, str]) -> str:
+    """Instrução do modo pedido; se não existir, 'topicos' ou o primeiro disponível."""
+    if mode in modes:
+        return modes[mode]
+    return modes.get("topicos") or next(iter(modes.values()))
+
+
+def build_user_message(
+    req: OrganizeRequest, glossary: list[str] | None = None, modes: dict[str, str] | None = None
+) -> str:
+    instruction = pick_instruction(req.mode, modes or MODES)
     notes = "\n".join(f"{i}. {n}" for i, n in enumerate(req.notes, 1) if n.strip())
     terms = glossary_block(glossary or [])
     if not req.draft:

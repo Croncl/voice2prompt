@@ -53,14 +53,21 @@ def transcribe(audio: Annotated[UploadFile, File()]):
 def organize(req: OrganizeRequest):
     if not any(n.strip() for n in req.notes) and not req.draft:
         raise HTTPException(400, "Nada para organizar.")
+    modes = {m["id"]: m["instruction"] for m in userconf.load_modes()}
+    message = build_user_message(req, userconf.load_glossary(), modes)
     content = llm.call_ollama(
         [
             {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": build_user_message(req, userconf.load_glossary())},
+            {"role": "user", "content": message},
         ]
     )
     draft, questions = llm.parse_llm_output(content)
     return {"draft": draft, "questions": questions}
+
+
+@app.get("/api/modes")
+def modes():
+    return [{"id": m["id"], "label": m["label"]} for m in userconf.load_modes()]
 
 
 class SaveRequest(BaseModel):

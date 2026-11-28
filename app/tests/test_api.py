@@ -102,3 +102,25 @@ def test_organize_envia_glossario(client, monkeypatch):
     client.post("/api/organize", json={"notes": ["cubernetes"]})
     assert "Termos corretos" in sent["user"]
     assert "Kubernetes" in sent["user"]
+
+
+def test_modes_lista_id_e_rotulo(client):
+    r = client.get("/api/modes")
+    assert r.status_code == 200
+    assert r.json()[0] == {"id": "topicos", "label": "Tópicos"}
+
+
+def test_organize_usa_modes_json(client, monkeypatch):
+    config.CONFIG_DIR.mkdir(parents=True)
+    (config.CONFIG_DIR / "modes.json").write_text(
+        '[{"id": "ata", "label": "Ata", "instruction": "Escreva uma ata formal."}]', encoding="utf-8"
+    )
+    sent = {}
+
+    def fake(messages):
+        sent["user"] = messages[1]["content"]
+        return '{"draft": "ok", "questions": []}'
+
+    monkeypatch.setattr(llm, "call_ollama", fake)
+    client.post("/api/organize", json={"mode": "ata", "notes": ["x"]})
+    assert "Escreva uma ata formal." in sent["user"]

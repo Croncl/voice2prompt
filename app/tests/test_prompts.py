@@ -30,3 +30,10 @@ def test_glossario_entra_na_mensagem():
     msg = build_user_message(OrganizeRequest(notes=["x"]), ["FastAPI", "Ollama"])
     assert "Termos corretos" in msg and "FastAPI, Ollama" in msg
     assert "Termos corretos" not in build_user_message(OrganizeRequest(notes=["x"]), [])
+
+
+def test_modos_personalizados():
+    modes = {"email": "Escreva um e-mail."}
+    assert "Escreva um e-mail." in build_user_message(OrganizeRequest(mode="email", notes=["x"]), modes=modes)
+    # sem 'topicos' disponível, o modo inválido cai no primeiro
+    assert "Escreva um e-mail." in build_user_message(OrganizeRequest(mode="?", notes=["x"]), modes=modes)

@@ -27,6 +27,16 @@ Os TXT aprovados ficam em `./notes/`.
 
 Nomes próprios, siglas e termos técnicos costumam sair errados na transcrição. Liste-os em `config/glossario.txt` (criado na primeira execução; um termo por linha ou separados por vírgula, `#` comenta) ou na variável `GLOSSARY` do `.env`. O Whisper recebe os termos como dica e o LLM corrige a grafia com eles. Mudanças no arquivo valem na próxima gravação, sem reiniciar.
 
+## Formatos personalizados
+
+Os formatos do seletor vêm de `config/modes.json` (criado na primeira execução com os 5 padrões). Cada item tem `id`, `label` (o nome no seletor) e `instruction` (o que o LLM deve fazer). Edite, remova ou acrescente formatos, por exemplo:
+
+```json
+{"id": "email", "label": "E-mail", "instruction": "Escreva um e-mail curto e cordial com o conteúdo."}
+```
+
+Recarregue a página para ver a mudança. Se o arquivo tiver erro, o app usa os padrões e avisa no log (`docker compose logs app`).
+
 ## Modelos
 
 | Variável | Padrão | Observação |
@@ -85,6 +95,6 @@ Organização do código em `app/`:
 | `prompts.py` | formatos e instruções do LLM |
 | `llm.py` | chamada ao Ollama e leitura da resposta |
 | `notes.py` | gravação dos TXT |
-| `userconf.py` | arquivos editáveis em `config/` (glossário) |
+| `userconf.py` | arquivos editáveis em `config/` (glossário e formatos) |
 
 O container roda com o usuário `UID`/`GID` do `.env` (padrão 1000), então os arquivos em `./notes` ficam com o seu usuário como dono.
