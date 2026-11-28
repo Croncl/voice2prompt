@@ -16,11 +16,13 @@ import config
 import llm
 import notes
 import stt
+import userconf
 from prompts import SYSTEM, OrganizeRequest, build_user_message
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    userconf.ensure_defaults()
     if config.PRELOAD_WHISPER:
         stt.preload_in_background()
     yield
@@ -54,7 +56,7 @@ def organize(req: OrganizeRequest):
     content = llm.call_ollama(
         [
             {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": build_user_message(req)},
+            {"role": "user", "content": build_user_message(req, userconf.load_glossary())},
         ]
     )
     draft, questions = llm.parse_llm_output(content)

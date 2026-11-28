@@ -24,3 +24,9 @@ def test_ajuste_inclui_rascunho_e_adicao():
 def test_ajuste_sem_adicao_pede_reescrita():
     msg = build_user_message(OrganizeRequest(notes=["x"], draft="rascunho", addition="  "))
     assert "Reescreva o texto atual" in msg
+
+
+def test_glossario_entra_na_mensagem():
+    msg = build_user_message(OrganizeRequest(notes=["x"]), ["FastAPI", "Ollama"])
+    assert "Termos corretos" in msg and "FastAPI, Ollama" in msg
+    assert "Termos corretos" not in build_user_message(OrganizeRequest(notes=["x"]), [])

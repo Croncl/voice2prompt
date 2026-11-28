@@ -11,6 +11,8 @@ import stt
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "NOTES_DIR", tmp_path / "notes")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path / "config")
+    monkeypatch.setattr(config, "GLOSSARY", "")
     return TestClient(main.app)
 
 
@@ -86,3 +88,17 @@ def test_preload_registra_erro(monkeypatch):
     monkeypatch.setattr(stt, "load_error", None)
     stt.preload_in_background().join(timeout=5)
     assert stt.load_error == "sem rede"
+
+
+def test_organize_envia_glossario(client, monkeypatch):
+    monkeypatch.setattr(config, "GLOSSARY", "Kubernetes")
+    sent = {}
+
+    def fake(messages):
+        sent["user"] = messages[1]["content"]
+        return '{"draft": "ok", "questions": []}'
+
+    monkeypatch.setattr(llm, "call_ollama", fake)
+    client.post("/api/organize", json={"notes": ["cubernetes"]})
+    assert "Termos corretos" in sent["user"]
+    assert "Kubernetes" in sent["user"]

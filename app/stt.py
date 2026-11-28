@@ -4,6 +4,7 @@ import logging
 import threading
 
 import config
+import userconf
 
 log = logging.getLogger("voice2prompt.stt")
 
@@ -51,5 +52,14 @@ def preload_in_background() -> threading.Thread:
 
 def transcribe_file(path: str) -> str:
     lang = None if config.LANGUAGE.lower() == "auto" else config.LANGUAGE
-    segments, _info = get_whisper().transcribe(path, language=lang, vad_filter=True, beam_size=5)
+    terms = userconf.load_glossary()
+    hints = ", ".join(terms) if terms else None
+    segments, _info = get_whisper().transcribe(
+        path,
+        language=lang,
+        vad_filter=True,
+        beam_size=5,
+        initial_prompt=hints,
+        hotwords=hints,
+    )
     return " ".join(s.text.strip() for s in segments).strip()

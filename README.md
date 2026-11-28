@@ -23,6 +23,10 @@ Os TXT aprovados ficam em `./notes/`.
 4. Trocar o **Formato** reescreve o rascunho atual (tópicos, prompt, resumido, completo, completo + sugestões).
 5. **Aprovar e salvar** grava o TXT; também há Copiar, Baixar e Ouvir (leitura em voz alta pelo navegador).
 
+## Glossário
+
+Nomes próprios, siglas e termos técnicos costumam sair errados na transcrição. Liste-os em `config/glossario.txt` (criado na primeira execução; um termo por linha ou separados por vírgula, `#` comenta) ou na variável `GLOSSARY` do `.env`. O Whisper recebe os termos como dica e o LLM corrige a grafia com eles. Mudanças no arquivo valem na próxima gravação, sem reiniciar.
+
 ## Modelos
 
 | Variável | Padrão | Observação |
@@ -81,5 +85,6 @@ Organização do código em `app/`:
 | `prompts.py` | formatos e instruções do LLM |
 | `llm.py` | chamada ao Ollama e leitura da resposta |
 | `notes.py` | gravação dos TXT |
+| `userconf.py` | arquivos editáveis em `config/` (glossário) |
 
 O container roda com o usuário `UID`/`GID` do `.env` (padrão 1000), então os arquivos em `./notes` ficam com o seu usuário como dono.

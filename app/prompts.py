@@ -51,16 +51,25 @@ class OrganizeRequest(BaseModel):
     addition: str | None = None
 
 
-def build_user_message(req: OrganizeRequest) -> str:
+def glossary_block(terms: list[str]) -> str:
+    if not terms:
+        return ""
+    return "\n\nTermos corretos (a transcrição pode ter errado a grafia; use exatamente assim): " + ", ".join(
+        terms
+    )
+
+
+def build_user_message(req: OrganizeRequest, glossary: list[str] | None = None) -> str:
     instruction = MODES.get(req.mode, MODES["topicos"])
     notes = "\n".join(f"{i}. {n}" for i, n in enumerate(req.notes, 1) if n.strip())
+    terms = glossary_block(glossary or [])
     if not req.draft:
-        return f"Modo: {instruction}\n\nFalas do usuário, em ordem:\n{notes}"
+        return f"Modo: {instruction}{terms}\n\nFalas do usuário, em ordem:\n{notes}"
     addition = (req.addition or "").strip() or (
         "Reescreva o texto atual no formato do modo selecionado, sem perder informações."
     )
     return (
-        f"Modo: {instruction}\n\n"
+        f"Modo: {instruction}{terms}\n\n"
         f"Texto atual:\n{req.draft}\n\n"
         f"Novo ajuste do usuário (incorpore ao texto, mantendo o que não foi contestado):\n{addition}\n\n"
         f"Histórico das falas, para contexto:\n{notes}"
