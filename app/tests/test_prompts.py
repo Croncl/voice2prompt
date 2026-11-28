@@ -1,0 +1,26 @@
+from prompts import MODES, OrganizeRequest, build_user_message
+
+
+def test_primeira_organizacao_lista_falas_e_ignora_vazias():
+    msg = build_user_message(OrganizeRequest(mode="resumido", notes=["ideia A", "  ", "ideia B"]))
+    assert MODES["resumido"] in msg
+    assert "1. ideia A" in msg
+    assert "3. ideia B" in msg
+    assert "Texto atual" not in msg
+
+
+def test_modo_invalido_cai_em_topicos():
+    msg = build_user_message(OrganizeRequest(mode="nao-existe", notes=["x"]))
+    assert MODES["topicos"] in msg
+
+
+def test_ajuste_inclui_rascunho_e_adicao():
+    req = OrganizeRequest(mode="prompt", notes=["x"], draft="rascunho", addition="mais isto")
+    msg = build_user_message(req)
+    assert "Texto atual:\nrascunho" in msg
+    assert "mais isto" in msg
+
+
+def test_ajuste_sem_adicao_pede_reescrita():
+    msg = build_user_message(OrganizeRequest(notes=["x"], draft="rascunho", addition="  "))
+    assert "Reescreva o texto atual" in msg

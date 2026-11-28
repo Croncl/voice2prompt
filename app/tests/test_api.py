@@ -1,0 +1,70 @@
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+import config
+import llm
+import main
+import stt
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "NOTES_DIR", tmp_path / "notes")
+    return TestClient(main.app)
+
+
+def test_organize_vazio_retorna_400(client):
+    r = client.post("/api/organize", json={"notes": ["  "]})
+    assert r.status_code == 400
+
+
+def test_organize(client, monkeypatch):
+    sent = {}
+
+    def fake(messages):
+        sent["messages"] = messages
+        return '{"draft": "organizado", "questions": ["Qual prazo?"]}'
+
+    monkeypatch.setattr(llm, "call_ollama", fake)
+    r = client.post("/api/organize", json={"mode": "topicos", "notes": ["fala"]})
+    assert r.status_code == 200
+    assert r.json() == {"draft": "organizado", "questions": ["Qual prazo?"]}
+    assert sent["messages"][0]["role"] == "system"
+    assert "fala" in sent["messages"][1]["content"]
+
+
+def test_save(client):
+    r = client.post("/api/save", json={"text": " conteúdo \n", "name": "teste"})
+    assert r.status_code == 200
+    path = config.NOTES_DIR / r.json()["file"]
+    assert r.json()["file"].endswith("_teste.txt")
+    assert path.read_text(encoding="utf-8") == "conteúdo\n"
+
+
+def test_save_vazio(client):
+    assert client.post("/api/save", json={"text": "  "}).status_code == 400
+
+
+def test_transcribe_acima_do_limite(client, monkeypatch):
+    monkeypatch.setattr(config, "MAX_AUDIO_BYTES", 10)
+    r = client.post("/api/transcribe", files={"audio": ("rec.webm", b"x" * 11, "audio/webm")})
+    assert r.status_code == 413
+
+
+def test_transcribe(client, monkeypatch):
+    monkeypatch.setattr(stt, "transcribe_file", lambda path: "olá")
+    r = client.post("/api/transcribe", files={"audio": ("rec.webm", b"x" * 100, "audio/webm")})
+    assert r.status_code == 200
+    assert r.json() == {"text": "olá"}
+
+
+def test_health_sem_ollama(client, monkeypatch):
+    def boom(*a, **k):
+        raise httpx.ConnectError("fora do ar")
+
+    monkeypatch.setattr(httpx, "get", boom)
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["ollama"] is False
+    assert r.json()["model_ready"] is False
