@@ -72,13 +72,14 @@ def modes():
 class SaveRequest(BaseModel):
     text: str
     name: str | None = None
+    format: notes.Format = "txt"
 
 
 @app.post("/api/save")
 def save(req: SaveRequest):
     if not req.text.strip():
         raise HTTPException(400, "Texto vazio.")
-    path = notes.save_note(req.text, req.name)
+    path = notes.save_note(req.text, req.name, req.format)
     return {"file": path.name, "path": str(path)}
 
 

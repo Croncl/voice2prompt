@@ -68,7 +68,11 @@
       <ul id="questions"></ul>
     </div>
     <div class="row">
-      <button id="save" class="ok">✔ Aprovar e salvar TXT</button>
+      <button id="save" class="ok">✔ Aprovar e salvar</button>
+      <select id="format" aria-label="Formato do arquivo">
+        <option value="txt">.txt</option>
+        <option value="md">.md</option>
+      </select>
       <button id="speak">🔊 Ouvir</button>
       <button id="copy">Copiar</button>
       <button id="download">Baixar</button>
@@ -201,7 +205,7 @@ async function save() {
     const r = await api('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, name: $('title').value.trim() || null }),
+      body: JSON.stringify({ text, name: $('title').value.trim() || null, format: $('format').value }),
     });
     setStatus('Salvo: notes/' + r.file);
   } catch (e) { setStatus(e.message, 'err'); }
@@ -227,10 +231,13 @@ async function copy() {
 }
 
 function download() {
-  const blob = new Blob([$('draft').value + '\n'], { type: 'text/plain;charset=utf-8' });
+  const ext = $('format').value;
+  const type = ext === 'md' ? 'text/markdown' : 'text/plain';
+  const blob = new Blob([$('draft').value + '\n'], { type: type + ';charset=utf-8' });
+  const stem = $('title').value.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'ideia.txt';
+  a.download = (stem || 'ideia') + '.' + ext;
   a.click();
   URL.revokeObjectURL(a.href);
 }
@@ -247,6 +254,8 @@ function reset() {
   setStatus('');
 }
 
+try { $('format').value = localStorage.getItem('v2p.format') || 'txt'; } catch (e) { /* sem storage */ }
+$('format').addEventListener('change', () => { try { localStorage.setItem('v2p.format', $('format').value); } catch (e) { /* sem storage */ } });
 $('rec').addEventListener('click', toggleRec);
 $('organize').addEventListener('click', organize);
 $('save').addEventListener('click', save);

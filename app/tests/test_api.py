@@ -124,3 +124,13 @@ def test_organize_usa_modes_json(client, monkeypatch):
     monkeypatch.setattr(llm, "call_ollama", fake)
     client.post("/api/organize", json={"mode": "ata", "notes": ["x"]})
     assert "Escreva uma ata formal." in sent["user"]
+
+
+def test_save_md(client):
+    r = client.post("/api/save", json={"text": "# t", "name": "Minha ideia", "format": "md"})
+    assert r.status_code == 200
+    assert r.json()["file"].endswith("_Minha_ideia.md")
+
+
+def test_save_formato_invalido(client):
+    assert client.post("/api/save", json={"text": "t", "format": "exe"}).status_code == 422
