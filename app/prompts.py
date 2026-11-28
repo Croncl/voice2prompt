@@ -33,9 +33,18 @@ DEFAULT_MODES = [
 
 MODES = {m["id"]: m["instruction"] for m in DEFAULT_MODES}
 
+LANGUAGE_NAMES = {
+    "pt": "português do Brasil",
+    "en": "inglês",
+    "es": "espanhol",
+    "fr": "francês",
+    "de": "alemão",
+    "it": "italiano",
+}
+
 SYSTEM = """Você organiza ideias faladas por um usuário (transcritas por reconhecimento de voz).
 Regras:
-- Responda em português do Brasil, a menos que o usuário fale em outro idioma.
+- {language_rule}
 - NÃO invente fatos, requisitos ou detalhes que o usuário não disse (exceto na seção de sugestões, quando pedida).
 - Corrija erros óbvios de transcrição e remova hesitações ("é...", "tipo", repetições).
 - Preserve nomes, números, termos técnicos e a intenção original.
@@ -55,8 +64,22 @@ SCHEMA = {
 }
 
 
+def language_rule(language: str | None) -> str:
+    code = (language or "").strip().lower().split("-")[0]
+    if not code or code == "auto":
+        return "Responda no mesmo idioma em que o usuário falou."
+    name = LANGUAGE_NAMES.get(code, f"no idioma de código '{code}'")
+    prefix = "Responda em " if code in LANGUAGE_NAMES else "Responda "
+    return f"{prefix}{name} (o idioma em que o usuário falou), inclusive título e perguntas."
+
+
+def system_prompt(language: str | None) -> str:
+    return SYSTEM.replace("{language_rule}", language_rule(language))
+
+
 class OrganizeRequest(BaseModel):
     mode: str = "topicos"
+    language: str | None = None  # idioma detectado pelo Whisper (quando LANGUAGE=auto)
     notes: list[str] = []
     draft: str | None = None
     addition: str | None = None

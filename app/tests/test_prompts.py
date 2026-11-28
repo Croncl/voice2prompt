@@ -37,3 +37,13 @@ def test_modos_personalizados():
     assert "Escreva um e-mail." in build_user_message(OrganizeRequest(mode="email", notes=["x"]), modes=modes)
     # sem 'topicos' disponível, o modo inválido cai no primeiro
     assert "Escreva um e-mail." in build_user_message(OrganizeRequest(mode="?", notes=["x"]), modes=modes)
+
+
+def test_regra_de_idioma():
+    from prompts import language_rule, system_prompt
+
+    assert language_rule("pt").startswith("Responda em português do Brasil")
+    assert language_rule("en-US").startswith("Responda em inglês")
+    assert "código 'ja'" in language_rule("ja")
+    assert language_rule(None) == language_rule("auto") == "Responda no mesmo idioma em que o usuário falou."
+    assert "{language_rule}" not in system_prompt("pt")

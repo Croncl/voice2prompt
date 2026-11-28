@@ -17,7 +17,7 @@ import llm
 import notes
 import stt
 import userconf
-from prompts import SYSTEM, OrganizeRequest, build_user_message
+from prompts import OrganizeRequest, build_user_message, system_prompt
 
 
 @asynccontextmanager
@@ -41,23 +41,25 @@ def transcribe(audio: Annotated[UploadFile, File()]):
         tmp.write(data)
         path = tmp.name
     try:
-        text = stt.transcribe_file(path)
+        text, language = stt.transcribe_file(path)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Falha na transcrição: {exc}") from exc
     finally:
         os.unlink(path)
-    return {"text": text}
+    return {"text": text, "language": language}
 
 
 @app.post("/api/organize")
 def organize(req: OrganizeRequest):
     if not any(n.strip() for n in req.notes) and not req.draft:
         raise HTTPException(400, "Nada para organizar.")
+    auto = config.LANGUAGE.lower() == "auto"
+    language = req.language if auto else config.LANGUAGE
     modes = {m["id"]: m["instruction"] for m in userconf.load_modes()}
     message = build_user_message(req, userconf.load_glossary(), modes)
     content = llm.call_ollama(
         [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system_prompt(language)},
             {"role": "user", "content": message},
         ]
     )

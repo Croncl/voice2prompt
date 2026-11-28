@@ -55,10 +55,10 @@ def test_transcribe_acima_do_limite(client, monkeypatch):
 
 
 def test_transcribe(client, monkeypatch):
-    monkeypatch.setattr(stt, "transcribe_file", lambda path: "olá")
+    monkeypatch.setattr(stt, "transcribe_file", lambda path: ("olá", "pt"))
     r = client.post("/api/transcribe", files={"audio": ("rec.webm", b"x" * 100, "audio/webm")})
     assert r.status_code == 200
-    assert r.json() == {"text": "olá"}
+    assert r.json() == {"text": "olá", "language": "pt"}
 
 
 def test_health_sem_ollama(client, monkeypatch):
@@ -134,3 +134,30 @@ def test_save_md(client):
 
 def test_save_formato_invalido(client):
     assert client.post("/api/save", json={"text": "t", "format": "exe"}).status_code == 422
+
+
+def _capture_system(monkeypatch):
+    sent = {}
+
+    def fake(messages):
+        sent["system"] = messages[0]["content"]
+        return '{"title": "", "draft": "ok", "questions": []}'
+
+    monkeypatch.setattr(llm, "call_ollama", fake)
+    return sent
+
+
+def test_idioma_fixo_ignora_o_detectado(client, monkeypatch):
+    monkeypatch.setattr(config, "LANGUAGE", "pt")
+    sent = _capture_system(monkeypatch)
+    client.post("/api/organize", json={"notes": ["x"], "language": "en"})
+    assert "português do Brasil" in sent["system"]
+
+
+def test_idioma_auto_usa_o_detectado(client, monkeypatch):
+    monkeypatch.setattr(config, "LANGUAGE", "auto")
+    sent = _capture_system(monkeypatch)
+    client.post("/api/organize", json={"notes": ["x"], "language": "en"})
+    assert "Responda em inglês" in sent["system"]
+    client.post("/api/organize", json={"notes": ["x"]})
+    assert "mesmo idioma em que o usuário falou" in sent["system"]

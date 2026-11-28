@@ -82,7 +82,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false, whisperReady: false, titleEdited: false };
+const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false, whisperReady: false, titleEdited: false, language: null };
 
 function setStatus(msg, kind) {
   const el = $('status');
@@ -145,7 +145,8 @@ async function transcribe(blob) {
   try {
     const fd = new FormData();
     fd.append('audio', blob, 'rec.webm');
-    const { text } = await api('/api/transcribe', { method: 'POST', body: fd });
+    const { text, language } = await api('/api/transcribe', { method: 'POST', body: fd });
+    if (language) state.language = language;
     if (!text) { setStatus('Não ouvi nada. Tente de novo.', 'err'); setBusy(false); return; }
     const cur = $('input').value.trim();
     $('input').value = cur ? cur + ' ' + text : text;
@@ -172,6 +173,7 @@ async function organize() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: $('mode').value,
+        language: state.language,
         notes: state.notes,
         draft: hasDraft ? $('draft').value : null,
         addition: hasDraft ? text : null,
@@ -216,7 +218,8 @@ function speak() {
   if (!synth) { setStatus('Leitura em voz alta indisponível neste navegador.', 'err'); return; }
   if (synth.speaking) { synth.cancel(); return; }
   const u = new SpeechSynthesisUtterance($('draft').value);
-  u.lang = 'pt-BR';
+  const lang = state.language || document.documentElement.lang;
+  u.lang = lang === 'pt' ? 'pt-BR' : lang;
   synth.speak(u);
 }
 
@@ -246,6 +249,7 @@ function reset() {
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   state.notes = [];
   state.draft = null;
+  state.language = null;
   $('input').value = '';
   $('draft').value = '';
   $('title').value = '';

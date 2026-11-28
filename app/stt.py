@@ -50,11 +50,12 @@ def preload_in_background() -> threading.Thread:
     return thread
 
 
-def transcribe_file(path: str) -> str:
+def transcribe_file(path: str) -> tuple[str, str | None]:
+    """Devolve (texto, idioma). O idioma é o configurado ou, com LANGUAGE=auto, o detectado."""
     lang = None if config.LANGUAGE.lower() == "auto" else config.LANGUAGE
     terms = userconf.load_glossary()
     hints = ", ".join(terms) if terms else None
-    segments, _info = get_whisper().transcribe(
+    segments, info = get_whisper().transcribe(
         path,
         language=lang,
         vad_filter=True,
@@ -62,4 +63,5 @@ def transcribe_file(path: str) -> str:
         initial_prompt=hints,
         hotwords=hints,
     )
-    return " ".join(s.text.strip() for s in segments).strip()
+    text = " ".join(s.text.strip() for s in segments).strip()
+    return text, lang or getattr(info, "language", None)
