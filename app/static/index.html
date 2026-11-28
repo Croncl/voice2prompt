@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voice2prompt</title>
+<style>
+  :root { --bg:#fafaf7; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#dcdcd4; --accent:#1f6feb; --rec:#d93025; --ok:#1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161614; --fg:#ececE6; --muted:#9a9a92; --card:#1f1f1c; --line:#34342f; --accent:#5b9dff; --rec:#ff6b5e; --ok:#4cc26a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:14px; }
+  h1 { font-size:20px; margin:0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; gap:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label { color:var(--muted); font-size:14px; }
+  select, textarea, button { font:inherit; color:inherit; }
+  select, textarea { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; }
+  select { width:auto; }
+  textarea { min-height:90px; resize:vertical; }
+  #draft { min-height:240px; }
+  button { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  #rec { width:100%; padding:18px; font-size:18px; }
+  #rec.on { background:var(--rec); border-color:var(--rec); color:#fff; }
+  #status { color:var(--muted); font-size:14px; min-height:20px; }
+  #status.busy::after { content:" …"; }
+  #status.err { color:var(--rec); }
+  ul { margin:0; padding-left:20px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎙️ voice2prompt</h1>
+
+  <section class="card">
+    <button id="rec" class="primary">● Gravar</button>
+    <div class="row">
+      <label for="mode">Formato</label>
+      <select id="mode">
+        <option value="topicos">Tópicos</option>
+        <option value="prompt">Prompt para IA</option>
+        <option value="resumido">Resumido</option>
+        <option value="completo">Completo</option>
+        <option value="sugestoes">Completo + sugestões</option>
+      </select>
+      <label><input type="checkbox" id="auto" checked> organizar ao terminar de gravar</label>
+    </div>
+    <label for="input">O que você falou (edite ou digite aqui; vira o ajuste após o primeiro rascunho)</label>
+    <textarea id="input" placeholder="A transcrição aparece aqui…"></textarea>
+    <div class="row">
+      <button id="organize" class="primary">Organizar</button>
+      <button id="reset">Nova ideia</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section id="result" class="card hidden">
+    <label for="draft">Rascunho organizado (editável)</label>
+    <textarea id="draft"></textarea>
+    <div id="qbox" class="hidden">
+      <label>Faltam informações. Responda por voz ou texto acima:</label>
+      <ul id="questions"></ul>
+    </div>
+    <div class="row">
+      <button id="save" class="ok">✔ Aprovar e salvar TXT</button>
+      <button id="speak">🔊 Ouvir</button>
+      <button id="copy">Copiar</button>
+      <button id="download">Baixar</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false };
+
+function setStatus(msg, kind) {
+  const el = $('status');
+  el.textContent = msg || '';
+  el.className = kind || '';
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let detail = '';
+    try { detail = (await r.json()).detail; } catch (e) { detail = await r.text(); }
+    throw new Error(detail || ('Erro ' + r.status));
+  }
+  return r.json();
+}
+
+function setBusy(b) {
+  state.busy = b;
+  $('organize').disabled = b;
+  $('rec').disabled = b && !state.recorder;
+}
+
+// ---------- gravação
+async function toggleRec() {
+  if (state.recorder) { state.recorder.stop(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus('Este navegador não liberou o microfone (use localhost ou HTTPS).', 'err');
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    setStatus('Microfone bloqueado: ' + e.message, 'err');
+    return;
+  }
+  state.chunks = [];
+  const rec = new MediaRecorder(stream);
+  rec.ondataavailable = (e) => { if (e.data.size) state.chunks.push(e.data); };
+  rec.onstop = async () => {
+    stream.getTracks().forEach((t) => t.stop());
+    state.recorder = null;
+    $('rec').classList.remove('on');
+    $('rec').textContent = '● Gravar';
+    const blob = new Blob(state.chunks, { type: rec.mimeType || 'audio/webm' });
+    await transcribe(blob);
+  };
+  rec.start();
+  state.recorder = rec;
+  $('rec').classList.add('on');
+  $('rec').textContent = '■ Parar';
+  setStatus('Gravando…');
+}
+
+async function transcribe(blob) {
+  if (blob.size < 1000) { setStatus('Áudio muito curto.', 'err'); return; }
+  setBusy(true);
+  setStatus('Transcrevendo (a primeira vez baixa o modelo)', 'busy');
+  try {
+    const fd = new FormData();
+    fd.append('audio', blob, 'rec.webm');
+    const { text } = await api('/api/transcribe', { method: 'POST', body: fd });
+    if (!text) { setStatus('Não ouvi nada. Tente de novo.', 'err'); setBusy(false); return; }
+    const cur = $('input').value.trim();
+    $('input').value = cur ? cur + ' ' + text : text;
+    setStatus('Transcrito.');
+    setBusy(false);
+    if ($('auto').checked) await organize();
+  } catch (e) {
+    setStatus(e.message, 'err');
+    setBusy(false);
+  }
+}
+
+// ---------- organizar
+async function organize() {
+  const text = $('input').value.trim();
+  const hasDraft = !!state.draft;
+  if (!text && !hasDraft) return;
+  if (text) state.notes.push(text);
+  setBusy(true);
+  setStatus('Organizando', 'busy');
+  try {
+    const data = await api('/api/organize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: $('mode').value,
+        notes: state.notes,
+        draft: hasDraft ? $('draft').value : null,
+        addition: hasDraft ? text : null,
+      }),
+    });
+    state.draft = data.draft;
+    $('draft').value = data.draft;
+    $('input').value = '';
+    $('result').classList.remove('hidden');
+    $('questions').innerHTML = '';
+    data.questions.forEach((q) => {
+      const li = document.createElement('li');
+      li.textContent = q;
+      $('questions').appendChild(li);
+    });
+    $('qbox').classList.toggle('hidden', data.questions.length === 0);
+    setStatus(data.questions.length ? 'Confira o rascunho e responda as perguntas, se quiser.' : 'Confira o rascunho.');
+  } catch (e) {
+    if (text) state.notes.pop();
+    setStatus(e.message, 'err');
+  }
+  setBusy(false);
+}
+
+// ---------- ações do rascunho
+async function save() {
+  const text = $('draft').value.trim();
+  if (!text) return;
+  try {
+    const r = await api('/api/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    setStatus('Salvo: notes/' + r.file);
+  } catch (e) { setStatus(e.message, 'err'); }
+}
+
+function speak() {
+  const synth = window.speechSynthesis;
+  if (!synth) { setStatus('Leitura em voz alta indisponível neste navegador.', 'err'); return; }
+  if (synth.speaking) { synth.cancel(); return; }
+  const u = new SpeechSynthesisUtterance($('draft').value);
+  u.lang = 'pt-BR';
+  synth.speak(u);
+}
+
+async function copy() {
+  try {
+    await navigator.clipboard.writeText($('draft').value);
+    setStatus('Copiado.');
+  } catch (e) {
+    $('draft').select();
+    setStatus('Selecione e copie manualmente (o navegador bloqueou o clipboard).', 'err');
+  }
+}
+
+function download() {
+  const blob = new Blob([$('draft').value + '\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ideia.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function reset() {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  state.notes = [];
+  state.draft = null;
+  $('input').value = '';
+  $('draft').value = '';
+  $('result').classList.add('hidden');
+  setStatus('');
+}
+
+$('rec').addEventListener('click', toggleRec);
+$('organize').addEventListener('click', organize);
+$('save').addEventListener('click', save);
+$('speak').addEventListener('click', speak);
+$('copy').addEventListener('click', copy);
+$('download').addEventListener('click', download);
+$('reset').addEventListener('click', reset);
+$('draft').addEventListener('input', () => { state.draft = $('draft').value; });
+$('mode').addEventListener('change', () => { if (state.draft && !state.busy) organize(); });
+
+api('/api/health').then((h) => {
+  if (!h.ollama) setStatus('Ollama ainda não respondeu. Aguarde o container subir.', 'err');
+  else if (!h.model_ready) setStatus('Modelo "' + h.llm_model + '" ainda sendo baixado (serviço ollama-pull).', 'err');
+}).catch(() => {});
+</script>
+</body>
+</html>

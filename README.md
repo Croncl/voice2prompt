@@ -1,0 +1,65 @@
+# voice2prompt
+
+Você fala → faster-whisper transcreve → um LLM (Ollama) organiza → você valida, complementa por voz/texto e salva em TXT.
+
+Roda em Docker (Linux e Windows). O microfone é capturado pelo **navegador**, então não é preciso passar dispositivo de áudio para o container.
+
+## Subir
+
+```bash
+cp .env.example .env     # ajuste se quiser
+docker compose up -d --build
+```
+
+Abra http://localhost:8000. Na primeira execução o `ollama-pull` baixa o LLM e o Whisper baixa o modelo na primeira transcrição; depois fica em cache nos volumes.
+
+Os TXT aprovados ficam em `./notes/`.
+
+## Fluxo
+
+1. **Gravar** → **Parar**: a fala é transcrita e (por padrão) já organizada.
+2. Confira o rascunho. O app lista perguntas se faltar informação.
+3. Complemente falando ou digitando: o texto novo é incorporado ao rascunho (o rascunho também é editável à mão).
+4. Trocar o **Formato** reescreve o rascunho atual (tópicos, prompt, resumido, completo, completo + sugestões).
+5. **Aprovar e salvar** grava o TXT; também há Copiar, Baixar e Ouvir (leitura em voz alta pelo navegador).
+
+## Modelos
+
+| Variável | Padrão | Observação |
+|---|---|---|
+| `LLM_MODEL` | `qwen3:8b` | leve. Para o MoE: `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_XL` (~22 GB de RAM) |
+| `WHISPER_MODEL` | `small` | `medium`/`large-v3` melhoram a precisão, mas são mais lentos em CPU |
+| `WHISPER_DEVICE` / `WHISPER_COMPUTE` | `auto` / `int8` | com GPU: `cuda` + `float16` |
+| `LLM_CTX` | `8192` | suficiente para textos falados |
+
+Ao trocar `LLM_MODEL`, rode `docker compose up -d` de novo para o `ollama-pull` baixar o novo modelo.
+
+## GPU NVIDIA
+
+Instale o `nvidia-container-toolkit` e descomente o bloco `deploy` do serviço `ollama` no `docker-compose.yml`. Para o Whisper na GPU o container `app` também precisa de GPU e de uma imagem base com CUDA; por simplicidade o MVP deixa o Whisper em CPU (o `small` é rápido o bastante).
+
+## Windows
+
+Docker Desktop com WSL2. A RAM do WSL2 é limitada por padrão: para modelos grandes, crie `%UserProfile%\.wslconfig` com
+
+```
+[wsl2]
+memory=40GB
+```
+
+e rode `wsl --shutdown`.
+
+## Usar do celular (preparação para o Android)
+
+A mesma interface web funciona no navegador do celular. Duas condições:
+
+- `BIND=0.0.0.0` no `.env` para expor na rede local;
+- o navegador só libera o microfone em **HTTPS** (ou localhost). O caminho mais simples é o Tailscale com `tailscale serve`, que dá HTTPS ao PC.
+
+## Privacidade
+
+Tudo roda localmente: áudio, transcrição e LLM não saem da máquina. Por padrão a porta só escuta em `127.0.0.1`.
+
+## Observação sobre permissões
+
+No Linux o Docker roda como root e os arquivos em `./notes` ficam com dono root. Se incomodar: `sudo chown -R $USER notes`.
