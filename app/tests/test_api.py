@@ -24,7 +24,7 @@ def test_organize_vazio_retorna_400(client):
 def test_organize(client, monkeypatch):
     sent = {}
 
-    def fake(messages):
+    async def fake(messages):
         sent["messages"] = messages
         return '{"title": "Prazo", "draft": "organizado", "questions": ["Qual prazo?"]}'
 
@@ -94,7 +94,7 @@ def test_organize_envia_glossario(client, monkeypatch):
     monkeypatch.setattr(config, "GLOSSARY", "Kubernetes")
     sent = {}
 
-    def fake(messages):
+    async def fake(messages):
         sent["user"] = messages[1]["content"]
         return '{"draft": "ok", "questions": []}'
 
@@ -117,7 +117,7 @@ def test_organize_usa_modes_json(client, monkeypatch):
     )
     sent = {}
 
-    def fake(messages):
+    async def fake(messages):
         sent["user"] = messages[1]["content"]
         return '{"draft": "ok", "questions": []}'
 
@@ -139,7 +139,7 @@ def test_save_formato_invalido(client):
 def _capture_system(monkeypatch):
     sent = {}
 
-    def fake(messages):
+    async def fake(messages):
         sent["system"] = messages[0]["content"]
         return '{"title": "", "draft": "ok", "questions": []}'
 
@@ -161,3 +161,24 @@ def test_idioma_auto_usa_o_detectado(client, monkeypatch):
     assert "Responda em inglês" in sent["system"]
     client.post("/api/organize", json={"notes": ["x"]})
     assert "mesmo idioma em que o usuário falou" in sent["system"]
+
+
+def test_notas_listar_ler_apagar(client):
+    nome = client.post("/api/save", json={"text": "# oi", "name": "nota", "format": "md"}).json()["file"]
+    lista = client.get("/api/notes").json()
+    assert [n["file"] for n in lista] == [nome]
+    assert client.get(f"/api/notes/{nome}").json()["text"] == "# oi\n"
+    assert client.delete(f"/api/notes/{nome}").status_code == 200
+    assert client.get("/api/notes").json() == []
+    assert client.get(f"/api/notes/{nome}").status_code == 404
+
+
+def test_notas_sem_pasta(client):
+    assert client.get("/api/notes").json() == []
+
+
+@pytest.mark.parametrize("nome", ["..%2Fsegredo.txt", "x.py", ".env", "a%20b.txt"])
+def test_notas_nome_invalido(client, nome):
+    (config.NOTES_DIR).mkdir(parents=True, exist_ok=True)
+    assert client.get(f"/api/notes/{nome}").status_code == 404
+    assert client.delete(f"/api/notes/{nome}").status_code == 404

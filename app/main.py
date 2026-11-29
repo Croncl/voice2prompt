@@ -1,5 +1,6 @@
 """voice2prompt: fala -> transcrição (faster-whisper) -> organização (LLM via Ollama) -> TXT."""
 
+import asyncio
 import os
 import tempfile
 from contextlib import asynccontextmanager
@@ -7,7 +8,7 @@ from pathlib import Path
 from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -49,19 +50,37 @@ def transcribe(audio: Annotated[UploadFile, File()]):
     return {"text": text, "language": language}
 
 
+async def _cancel_on_disconnect(request: Request, coro):
+    """Roda `coro`, mas cancela se o navegador desistir (botão Cancelar).
+
+    Cancelar a tarefa fecha a conexão com o Ollama, que então para de gerar e libera a CPU.
+    """
+    task = asyncio.ensure_future(coro)
+    while True:
+        done, _ = await asyncio.wait({task}, timeout=0.5)
+        if done:
+            return task.result()
+        if await request.is_disconnected():
+            task.cancel()
+            raise HTTPException(499, "Cancelado.")
+
+
 @app.post("/api/organize")
-def organize(req: OrganizeRequest):
+async def organize(req: OrganizeRequest, request: Request):
     if not any(n.strip() for n in req.notes) and not req.draft:
         raise HTTPException(400, "Nada para organizar.")
     auto = config.LANGUAGE.lower() == "auto"
     language = req.language if auto else config.LANGUAGE
     modes = {m["id"]: m["instruction"] for m in userconf.load_modes()}
     message = build_user_message(req, userconf.load_glossary(), modes)
-    content = llm.call_ollama(
-        [
-            {"role": "system", "content": system_prompt(language)},
-            {"role": "user", "content": message},
-        ]
+    content = await _cancel_on_disconnect(
+        request,
+        llm.call_ollama(
+            [
+                {"role": "system", "content": system_prompt(language)},
+                {"role": "user", "content": message},
+            ]
+        ),
     )
     return llm.parse_llm_output(content)
 
@@ -83,6 +102,26 @@ def save(req: SaveRequest):
         raise HTTPException(400, "Texto vazio.")
     path = notes.save_note(req.text, req.name, req.format)
     return {"file": path.name, "path": str(path)}
+
+
+@app.get("/api/notes")
+def list_notes():
+    return notes.list_notes()
+
+
+@app.get("/api/notes/{name}")
+def get_note(name: str):
+    text = notes.read_note(name)
+    if text is None:
+        raise HTTPException(404, "Nota não encontrada.")
+    return {"file": name, "text": text}
+
+
+@app.delete("/api/notes/{name}")
+def delete_note(name: str):
+    if not notes.delete_note(name):
+        raise HTTPException(404, "Nota não encontrada.")
+    return {"deleted": name}
 
 
 @app.get("/api/health")

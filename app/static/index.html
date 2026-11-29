@@ -124,12 +124,43 @@
   ul { margin:6px 0 0; padding-left:20px; }
   li::marker { color:var(--teal); }
   .hidden { display:none !important; }
+  .pill { font:600 11px var(--mono); padding:1px 8px; border-radius:999px; background:var(--blue-soft); color:var(--blue); }
+  .pill:empty { display:none; }
 
   @media (max-width:520px) {
     main { padding-top:14px; }
     .actions button, .actions select { flex:1 1 calc(50% - 8px); }
     .actions #save { flex-basis:100%; }
   }
+  /* gravação: medidor e cronômetro */
+  .meter { height:8px; border-radius:999px; background:var(--border-soft); overflow:hidden; }
+  .meter i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--teal), var(--blue)); transition:width .08s linear; }
+  /* barra de progresso da organização */
+  .busy-row { justify-content:space-between; }
+  #cancel { min-height:36px; padding:6px 14px; font-size:14px; color:var(--red); border-color:var(--red); background:var(--red-soft); }
+  /* versões */
+  .card-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .ver { display:flex; gap:6px; align-items:center; font:600 12px var(--mono); color:var(--fg-dim); }
+  .ver button { min-height:36px; min-width:44px; padding:4px 10px; }
+  #unsaved { font:600 12px var(--mono); color:var(--amber); }
+  /* histórico */
+  details.hist > summary { cursor:pointer; font-weight:600; color:var(--fg); min-height:32px; display:flex; align-items:center; gap:8px; }
+  details.hist > summary { list-style:none; }
+  details.hist > summary::-webkit-details-marker { display:none; }
+  details.hist > summary::before { content:'▸'; color:var(--teal); transition:transform .2s; }
+  details.hist[open] > summary::before { transform:rotate(90deg); }
+  #notes-list { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+  #notes-list li { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;
+    padding:8px 10px; border:1px solid var(--border-soft); border-radius:10px; background:var(--field); }
+  #notes-list .nf { font:13px var(--mono); overflow-wrap:anywhere; flex:1 1 220px; }
+  #notes-list .nf small { display:block; color:var(--fg-dim); font-family:var(--font); }
+  #notes-list button { min-height:36px; padding:4px 12px; font-size:13px; }
+  #notes-list button.del { color:var(--red); }
+  .empty { color:var(--fg-dim); font-size:14px; }
+  /* atalhos */
+  .keys { color:var(--fg-dim); font-size:13px; text-align:center; }
+  kbd { font:600 11px var(--mono); padding:1px 6px; border-radius:5px; border:1px solid var(--border); background:var(--field); color:var(--fg); }
+  @media (hover:none) { .keys { display:none; } }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -145,6 +176,7 @@
 
   <section class="card">
     <button id="rec" class="primary" type="button" aria-pressed="false">● Gravar</button>
+    <div id="meter" class="meter hidden" role="presentation"><i></i></div>
     <div class="row">
       <label for="mode">Formato</label>
       <select id="mode"><option value="topicos">Tópicos</option></select>
@@ -153,13 +185,24 @@
     <label for="input">O que você falou (edite ou digite aqui; vira o ajuste após o primeiro rascunho)</label>
     <textarea id="input" placeholder="A transcrição aparece aqui…"></textarea>
     <div class="row">
-      <button id="organize" class="primary">Organizar</button>
-      <button id="reset">Nova ideia</button>
+      <button id="organize" class="primary" type="button">Organizar</button>
+      <button id="reset" type="button">Nova ideia</button>
     </div>
-    <div id="status" role="status" aria-live="polite"></div>
+    <div class="row busy-row">
+      <div id="status" role="status" aria-live="polite"></div>
+      <button id="cancel" class="hidden" type="button">✕ Cancelar</button>
+    </div>
   </section>
 
   <section id="result" class="card hidden">
+    <div class="card-head">
+      <span id="unsaved"></span>
+      <div class="ver" role="group" aria-label="Versões do rascunho">
+        <button id="undo" type="button" aria-label="Versão anterior" title="Versão anterior">↶</button>
+        <span id="vpos">1/1</span>
+        <button id="redo" type="button" aria-label="Próxima versão" title="Próxima versão">↷</button>
+      </div>
+    </div>
     <label for="title">Título (vira o nome do arquivo)</label>
     <input id="title" type="text" placeholder="Sugerido pelo LLM">
     <label for="draft">Rascunho organizado (editável)</label>
@@ -169,21 +212,43 @@
       <ul id="questions"></ul>
     </div>
     <div class="row actions">
-      <button id="save" class="ok">✔ Aprovar e salvar</button>
+      <button id="save" class="ok" type="button">✔ Aprovar e salvar</button>
       <select id="format" aria-label="Formato do arquivo">
         <option value="txt">.txt</option>
         <option value="md">.md</option>
       </select>
-      <button id="speak">🔊 Ouvir</button>
-      <button id="copy">Copiar</button>
-      <button id="download">Baixar</button>
+      <button id="speak" type="button">🔊 Ouvir</button>
+      <button id="copy" type="button">Copiar</button>
+      <button id="download" type="button">Baixar</button>
     </div>
   </section>
+
+  <section class="card">
+    <details class="hist" id="hist">
+      <summary>Notas salvas <span id="ncount" class="pill"></span></summary>
+      <ul id="notes-list"></ul>
+      <p id="notes-empty" class="empty hidden">Nenhuma nota salva ainda.</p>
+    </details>
+  </section>
+
+  <p class="keys">Atalhos: <kbd>Espaço</kbd> gravar/parar · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> organizar · <kbd>Ctrl</kbd>+<kbd>S</kbd> salvar · <kbd>Ctrl</kbd>+<kbd>Z</kbd> no rascunho também desfaz a digitação</p>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { notes: [], draft: null, recorder: null, chunks: [], busy: false, whisperReady: false, titleEdited: false, language: null };
+const SESSION_KEY = 'v2p.session';
+const state = {
+  notes: [], draft: null, language: null, titleEdited: false,
+  versions: [], vi: -1, saved: null,           // versões {draft, title, questions}; texto salvo por último
+  recorder: null, chunks: [], recTimer: null, audioCtx: null,
+  busy: false, abort: null, busyTimer: null, whisperReady: false,
+};
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sem storage */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* sem storage */ } },
+};
 
 function setStatus(msg, kind) {
   const el = $('status');
@@ -201,15 +266,56 @@ async function api(path, opts) {
   return r.json();
 }
 
-function setBusy(b) {
-  state.busy = b;
-  $('organize').disabled = b;
-  $('rec').disabled = b && !state.recorder;
+const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+// Ocupado: mostra o tempo decorrido e, se houver `abort`, o botão Cancelar.
+function setBusy(label, abort) {
+  clearInterval(state.busyTimer);
+  state.busy = !!label;
+  state.abort = abort || null;
+  $('organize').disabled = state.busy;
+  $('rec').disabled = state.busy && !state.recorder;
+  $('cancel').classList.toggle('hidden', !abort);
+  if (!label) return;
+  const t0 = Date.now();
+  const tick = () => setStatus(label + ' · ' + fmtTime((Date.now() - t0) / 1000), 'busy');
+  tick();
+  state.busyTimer = setInterval(tick, 1000);
 }
 
 // ---------- gravação
+function startMeter(stream) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const bar = $('meter').firstElementChild;
+    state.audioCtx = ctx;
+    $('meter').classList.remove('hidden');
+    const draw = () => {
+      if (state.audioCtx !== ctx) return;
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      bar.style.width = Math.min(100, rms * 400) + '%';
+      requestAnimationFrame(draw);
+    };
+    draw();
+  } catch (e) { /* sem Web Audio: fica só o cronômetro */ }
+}
+
+function stopMeter() {
+  if (state.audioCtx) state.audioCtx.close();
+  state.audioCtx = null;
+  $('meter').classList.add('hidden');
+}
+
 async function toggleRec() {
   if (state.recorder) { state.recorder.stop(); return; }
+  if (state.busy) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStatus('Este navegador não liberou o microfone (use localhost ou HTTPS).', 'err');
     return;
@@ -226,6 +332,8 @@ async function toggleRec() {
   rec.ondataavailable = (e) => { if (e.data.size) state.chunks.push(e.data); };
   rec.onstop = async () => {
     stream.getTracks().forEach((t) => t.stop());
+    clearInterval(state.recTimer);
+    stopMeter();
     state.recorder = null;
     $('rec').classList.remove('on');
     $('rec').setAttribute('aria-pressed', 'false');
@@ -237,43 +345,51 @@ async function toggleRec() {
   state.recorder = rec;
   $('rec').classList.add('on');
   $('rec').setAttribute('aria-pressed', 'true');
-  $('rec').textContent = '■ Parar';
+  const t0 = Date.now();
+  const tick = () => { $('rec').textContent = '■ Parar · ' + fmtTime((Date.now() - t0) / 1000); };
+  tick();
+  state.recTimer = setInterval(tick, 500);
+  startMeter(stream);
   setStatus('Gravando…');
 }
 
 async function transcribe(blob) {
   if (blob.size < 1000) { setStatus('Áudio muito curto.', 'err'); return; }
-  setBusy(true);
-  setStatus(state.whisperReady ? 'Transcrevendo' : 'Transcrevendo (o Whisper ainda está carregando)', 'busy');
+  const ctl = new AbortController();
+  setBusy(state.whisperReady ? 'Transcrevendo' : 'Transcrevendo (o Whisper ainda está carregando)', ctl);
   try {
     const fd = new FormData();
     fd.append('audio', blob, 'rec.webm');
-    const { text, language } = await api('/api/transcribe', { method: 'POST', body: fd });
+    const { text, language } = await api('/api/transcribe', { method: 'POST', body: fd, signal: ctl.signal });
+    setBusy(null);
     if (language) state.language = language;
-    if (!text) { setStatus('Não ouvi nada. Tente de novo.', 'err'); setBusy(false); return; }
+    if (!text) { setStatus('Não ouvi nada. Tente de novo.', 'err'); return; }
     const cur = $('input').value.trim();
     $('input').value = cur ? cur + ' ' + text : text;
+    saveSession();
     setStatus('Transcrito.');
-    setBusy(false);
     if ($('auto').checked) await organize();
   } catch (e) {
-    setStatus(e.message, 'err');
-    setBusy(false);
+    setBusy(null);
+    setStatus(e.name === 'AbortError' ? 'Transcrição cancelada.' : e.message, e.name === 'AbortError' ? '' : 'err');
   }
 }
 
 // ---------- organizar
-async function organize() {
-  const text = $('input').value.trim();
+// ignoreInput: reorganiza o rascunho sem usar o texto da caixa (ele continua lá).
+async function organize(opts = {}) {
+  if (state.busy) return;
+  const text = opts.ignoreInput ? '' : $('input').value.trim();
   const hasDraft = !!state.draft;
   if (!text && !hasDraft) return;
   if (text) state.notes.push(text);
-  setBusy(true);
-  setStatus('Organizando', 'busy');
+  const ctl = new AbortController();
+  setBusy('Organizando', ctl);
   try {
     const data = await api('/api/organize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: ctl.signal,
       body: JSON.stringify({
         mode: $('mode').value,
         language: state.language,
@@ -282,37 +398,105 @@ async function organize() {
         addition: hasDraft ? text : null,
       }),
     });
-    state.draft = data.draft;
-    $('draft').value = data.draft;
-    if (data.title && !state.titleEdited) $('title').value = data.title;
-    $('input').value = '';
-    $('result').classList.remove('hidden');
-    $('questions').innerHTML = '';
-    data.questions.forEach((q) => {
-      const li = document.createElement('li');
-      li.textContent = q;
-      $('questions').appendChild(li);
-    });
-    $('qbox').classList.toggle('hidden', data.questions.length === 0);
+    setBusy(null);
+    if (!opts.ignoreInput) $('input').value = '';
+    const title = data.title && !state.titleEdited ? data.title : $('title').value;
+    pushVersion({ draft: data.draft, title, questions: data.questions });
     setStatus(data.questions.length ? 'Confira o rascunho e responda as perguntas, se quiser.' : 'Confira o rascunho.');
   } catch (e) {
+    setBusy(null);
     if (text) state.notes.pop();
-    setStatus(e.message, 'err');
+    setStatus(e.name === 'AbortError' ? 'Organização cancelada.' : e.message, e.name === 'AbortError' ? '' : 'err');
   }
-  setBusy(false);
+}
+
+// ---------- versões (desfazer/refazer)
+function snapshotCurrent() {
+  if (state.vi >= 0) {
+    const v = state.versions[state.vi];
+    v.draft = $('draft').value;
+    v.title = $('title').value;
+  }
+}
+
+function pushVersion(v) {
+  snapshotCurrent();
+  state.versions = state.versions.slice(0, state.vi + 1);
+  state.versions.push(v);
+  state.vi = state.versions.length - 1;
+  showVersion();
+}
+
+function goVersion(delta) {
+  const to = state.vi + delta;
+  if (to < 0 || to >= state.versions.length || state.busy) return;
+  snapshotCurrent();
+  state.vi = to;
+  showVersion();
+}
+
+function showVersion() {
+  const v = state.versions[state.vi];
+  if (!v) { $('result').classList.add('hidden'); updateUnsaved(); return; }
+  state.draft = v.draft;
+  $('draft').value = v.draft;
+  $('title').value = v.title || '';
+  $('questions').innerHTML = '';
+  (v.questions || []).forEach((q) => {
+    const li = document.createElement('li');
+    li.textContent = q;
+    $('questions').appendChild(li);
+  });
+  $('qbox').classList.toggle('hidden', !(v.questions || []).length);
+  $('result').classList.remove('hidden');
+  $('vpos').textContent = (state.vi + 1) + '/' + state.versions.length;
+  $('undo').disabled = state.vi <= 0;
+  $('redo').disabled = state.vi >= state.versions.length - 1;
+  updateUnsaved();
+  saveSession();
+}
+
+const isUnsaved = () => !!state.draft && state.draft.trim() !== '' && state.draft.trim() !== state.saved;
+function updateUnsaved() { $('unsaved').textContent = isUnsaved() ? '● não salvo' : (state.draft ? '✓ salvo' : ''); }
+
+// ---------- sessão no localStorage (não perde o rascunho ao recarregar)
+function saveSession() {
+  snapshotCurrent();
+  store.set(SESSION_KEY, JSON.stringify({
+    notes: state.notes, language: state.language, titleEdited: state.titleEdited,
+    versions: state.versions, vi: state.vi, saved: state.saved,
+    input: $('input').value, mode: state.pendingMode || $('mode').value,
+  }));
+}
+
+function restoreSession() {
+  let s;
+  try { s = JSON.parse(store.get(SESSION_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s) return;
+  Object.assign(state, {
+    notes: s.notes || [], language: s.language || null, titleEdited: !!s.titleEdited,
+    versions: s.versions || [], vi: Number.isInteger(s.vi) ? s.vi : -1, saved: s.saved || null,
+  });
+  $('input').value = s.input || '';
+  if (s.mode) state.pendingMode = s.mode;
+  if (state.vi >= 0) { showVersion(); setStatus('Rascunho anterior restaurado.'); }
 }
 
 // ---------- ações do rascunho
 async function save() {
   const text = $('draft').value.trim();
-  if (!text) return;
+  if (!text || state.busy) return;
   try {
     const r = await api('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, name: $('title').value.trim() || null, format: $('format').value }),
     });
+    state.saved = text;
+    updateUnsaved();
+    saveSession();
     setStatus('Salvo: notes/' + r.file);
+    loadNotes();
   } catch (e) { setStatus(e.message, 'err'); }
 }
 
@@ -348,38 +532,132 @@ function download() {
   URL.revokeObjectURL(a.href);
 }
 
-function reset() {
+function reset(force) {
+  if (state.busy) return false;
+  if (!force && isUnsaved() && !confirm('O rascunho atual não foi salvo. Descartar mesmo assim?')) return false;
   if (window.speechSynthesis) window.speechSynthesis.cancel();
-  state.notes = [];
-  state.draft = null;
-  state.language = null;
+  Object.assign(state, { notes: [], draft: null, language: null, titleEdited: false, versions: [], vi: -1, saved: null });
   $('input').value = '';
   $('draft').value = '';
   $('title').value = '';
-  state.titleEdited = false;
   $('result').classList.add('hidden');
+  updateUnsaved();
+  store.del(SESSION_KEY);
   setStatus('');
+  return true;
 }
 
-try { $('format').value = localStorage.getItem('v2p.format') || 'txt'; } catch (e) { /* sem storage */ }
-$('format').addEventListener('change', () => { try { localStorage.setItem('v2p.format', $('format').value); } catch (e) { /* sem storage */ } });
+// Trocar o formato reorganiza o rascunho; se há texto na caixa, pergunta o que fazer com ele.
+function onModeChange() {
+  saveSession();
+  if (!state.draft || state.busy) return;
+  if ($('input').value.trim()) {
+    const usar = confirm('Há texto na caixa de entrada.\n\nOK: incorporar esse texto ao trocar o formato.\nCancelar: trocar o formato sem usar o texto (ele continua na caixa).');
+    organize({ ignoreInput: !usar });
+  } else {
+    organize();
+  }
+}
+
+// ---------- histórico de notas
+function fmtDate(ts) {
+  return new Date(ts * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+async function loadNotes() {
+  let list;
+  try { list = await api('/api/notes'); } catch (e) { return; }
+  const ul = $('notes-list');
+  ul.innerHTML = '';
+  $('ncount').textContent = list.length ? String(list.length) : '';
+  $('notes-empty').classList.toggle('hidden', list.length > 0);
+  list.forEach((n) => {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'nf';
+    name.textContent = n.file;
+    const when = document.createElement('small');
+    when.textContent = fmtDate(n.modified) + ' · ' + Math.max(1, Math.round(n.size / 1024)) + ' KB';
+    name.appendChild(when);
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = 'Abrir';
+    open.setAttribute('aria-label', 'Abrir ' + n.file + ' como rascunho');
+    open.onclick = () => openNote(n.file);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'del';
+    del.textContent = 'Apagar';
+    del.setAttribute('aria-label', 'Apagar ' + n.file);
+    del.onclick = () => deleteNote(n.file);
+    const btns = document.createElement('span');
+    btns.className = 'row';
+    btns.append(open, del);
+    li.append(name, btns);
+    ul.appendChild(li);
+  });
+}
+
+async function openNote(file) {
+  let data;
+  try { data = await api('/api/notes/' + encodeURIComponent(file)); } catch (e) { setStatus(e.message, 'err'); return; }
+  if (!reset()) return;
+  const text = data.text.trim();
+  const title = file.replace(/\.(txt|md)$/, '').replace(/^\d{4}-\d{2}-\d{2}_\d{6}_?/, '').replace(/_/g, ' ');
+  $('format').value = file.endsWith('.md') ? 'md' : 'txt';
+  state.titleEdited = !!title;
+  state.saved = text;
+  pushVersion({ draft: text, title, questions: [] });
+  setStatus('Nota aberta como rascunho. Ajustes salvam um arquivo novo.');
+  $('draft').focus();
+}
+
+async function deleteNote(file) {
+  if (!confirm('Apagar a nota "' + file + '"? Isso não pode ser desfeito.')) return;
+  try {
+    await api('/api/notes/' + encodeURIComponent(file), { method: 'DELETE' });
+    setStatus('Apagada: ' + file);
+  } catch (e) { setStatus(e.message, 'err'); }
+  loadNotes();
+}
+
+// ---------- eventos
+$('format').value = store.get('v2p.format') || 'txt';
+$('format').addEventListener('change', () => store.set('v2p.format', $('format').value));
 $('rec').addEventListener('click', toggleRec);
-$('organize').addEventListener('click', organize);
+$('organize').addEventListener('click', () => organize());
+$('cancel').addEventListener('click', () => { if (state.abort) state.abort.abort(); });
 $('save').addEventListener('click', save);
 $('speak').addEventListener('click', speak);
 $('copy').addEventListener('click', copy);
 $('download').addEventListener('click', download);
-$('reset').addEventListener('click', reset);
-$('title').addEventListener('input', () => { state.titleEdited = $('title').value.trim() !== ''; });
-$('draft').addEventListener('input', () => { state.draft = $('draft').value; });
-$('mode').addEventListener('change', () => { if (state.draft && !state.busy) organize(); });
+$('reset').addEventListener('click', () => reset());
+$('undo').addEventListener('click', () => goVersion(-1));
+$('redo').addEventListener('click', () => goVersion(1));
+$('title').addEventListener('input', () => { state.titleEdited = $('title').value.trim() !== ''; saveSession(); });
+$('draft').addEventListener('input', () => { state.draft = $('draft').value; updateUnsaved(); saveSession(); });
+$('input').addEventListener('input', saveSession);
+$('mode').addEventListener('change', onModeChange);
+$('hist').addEventListener('toggle', () => { if ($('hist').open) loadNotes(); });
+
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key === 'Enter') { e.preventDefault(); organize(); return; }
+  if (mod && (e.key === 's' || e.key === 'S')) { e.preventDefault(); save(); return; }
+  if (e.key === 'Escape' && state.abort) { state.abort.abort(); return; }
+  // Espaço só grava/para quando o foco não está num campo ou botão (lá ele digita/clica).
+  if (e.code === 'Space' && !mod && !e.repeat && !e.target.closest('input, textarea, select, button, summary, [contenteditable]')) {
+    e.preventDefault();
+    toggleRec();
+  }
+});
 
 // ---------- tema claro/escuro (padrão: o do sistema)
 $('theme').addEventListener('click', () => {
   const root = document.documentElement;
   const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   root.dataset.theme = dark ? 'light' : 'dark';
-  try { localStorage.setItem('v2p.theme', root.dataset.theme); } catch (e) { /* sem storage */ }
+  store.set('v2p.theme', root.dataset.theme);
 });
 
 // ---------- formatos (config/modes.json)
@@ -387,13 +665,13 @@ async function loadModes() {
   try {
     const modes = await api('/api/modes');
     const sel = $('mode');
-    const current = sel.value;
+    const want = state.pendingMode || sel.value;
     sel.innerHTML = '';
     modes.forEach((m) => sel.appendChild(new Option(m.label, m.id)));
-    if (modes.some((m) => m.id === current)) sel.value = current;
+    if (modes.some((m) => m.id === want)) sel.value = want;
+    state.pendingMode = null;
   } catch (e) { /* mantém a opção padrão */ }
 }
-loadModes();
 
 // ---------- estado dos serviços
 async function checkHealth() {
@@ -410,7 +688,11 @@ async function checkHealth() {
   $('health').className = err ? 'err' : (parts.length ? '' : 'ready');
   if (!h.ollama || !h.model_ready || (!h.whisper_ready && !h.whisper_error)) setTimeout(checkHealth, 3000);
 }
+
+restoreSession();
+loadModes();
 checkHealth();
+loadNotes();
 </script>
 </body>
 </html>

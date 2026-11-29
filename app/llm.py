@@ -9,7 +9,7 @@ import config
 from prompts import SCHEMA
 
 
-def call_ollama(messages: list[dict]) -> str:
+async def call_ollama(messages: list[dict]) -> str:
     payload = {
         "model": config.LLM_MODEL,
         "messages": messages,
@@ -18,12 +18,12 @@ def call_ollama(messages: list[dict]) -> str:
         "think": False,  # sem "pensamento": só organizar, e mais rápido
         "options": {"temperature": 0.2, "num_ctx": config.LLM_CTX},
     }
-    with httpx.Client(timeout=httpx.Timeout(600.0, connect=10.0)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0)) as client:
         try:
-            resp = client.post(f"{config.OLLAMA_URL}/api/chat", json=payload)
+            resp = await client.post(f"{config.OLLAMA_URL}/api/chat", json=payload)
             if resp.status_code == 400 and "think" in resp.text.lower():
                 payload.pop("think")
-                resp = client.post(f"{config.OLLAMA_URL}/api/chat", json=payload)
+                resp = await client.post(f"{config.OLLAMA_URL}/api/chat", json=payload)
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"Não consegui falar com o Ollama: {exc}") from exc
     if resp.status_code != 200:

@@ -21,3 +21,38 @@ def save_note(text: str, name: str | None = None, ext: Format = "txt") -> Path:
     config.NOTES_DIR.mkdir(parents=True, exist_ok=True)
     path.write_text(text.strip() + "\n", encoding="utf-8")
     return path
+
+
+NAME_RE = re.compile(r"^[\w\-]+\.(txt|md)$")
+
+
+def _note_path(name: str) -> Path | None:
+    """Caminho da nota dentro de NOTES_DIR, ou None se o nome for inválido ou não existir."""
+    if not NAME_RE.fullmatch(name):
+        return None
+    path = config.NOTES_DIR / name
+    return path if path.is_file() else None
+
+
+def list_notes() -> list[dict]:
+    if not config.NOTES_DIR.is_dir():
+        return []
+    items = []
+    for p in config.NOTES_DIR.iterdir():
+        if p.is_file() and NAME_RE.fullmatch(p.name):
+            st = p.stat()
+            items.append({"file": p.name, "size": st.st_size, "modified": st.st_mtime})
+    return sorted(items, key=lambda n: n["modified"], reverse=True)
+
+
+def read_note(name: str) -> str | None:
+    path = _note_path(name)
+    return path.read_text(encoding="utf-8") if path else None
+
+
+def delete_note(name: str) -> bool:
+    path = _note_path(name)
+    if not path:
+        return False
+    path.unlink()
+    return True
