@@ -45,7 +45,7 @@ Recarregue a página para ver a mudança. Se o arquivo tiver erro, o app usa os 
 | `WHISPER_MODEL` | `small` | `medium`/`large-v3` melhoram a precisão, mas são mais lentos em CPU |
 | `WHISPER_DEVICE` / `WHISPER_COMPUTE` | `auto` / `int8` | com GPU: `cuda` + `float16` |
 | `LLM_CTX` | `8192` | suficiente para textos falados |
-| `LANGUAGE` | `pt` | idioma falado; com `auto` o Whisper detecta e o LLM responde no idioma detectado |
+| `SPEECH_LANGUAGE` | `pt` | idioma falado (`pt`, `en`, … ou `pt-BR`/`pt_BR`, que vira `pt`); com `auto` o Whisper detecta e o LLM responde no idioma detectado |
 
 Ao trocar `LLM_MODEL`, rode `docker compose up -d` de novo para o `ollama-pull` baixar o novo modelo.
 

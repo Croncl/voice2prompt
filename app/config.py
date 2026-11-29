@@ -1,6 +1,7 @@
 """Configuração lida das variáveis de ambiente."""
 
 import os
+import re
 from pathlib import Path
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://ollama:11434").rstrip("/")
@@ -9,7 +10,17 @@ LLM_CTX = int(os.getenv("LLM_CTX", "8192"))
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "auto")
 WHISPER_COMPUTE = os.getenv("WHISPER_COMPUTE", "int8")
-LANGUAGE = os.getenv("LANGUAGE", "pt")
+
+
+def _language(value: str) -> str:
+    """'pt_BR', 'pt-BR' ou 'PT' viram 'pt' (o Whisper só aceita o código curto); 'auto' fica."""
+    value = value.strip().lower() or "pt"
+    return value if value == "auto" else re.split(r"[_\-.:]", value)[0]
+
+
+# Não é LANGUAGE: essa é uma variável de locale do sistema (ex.: LANGUAGE=pt_BR no terminal)
+# e o docker compose daria prioridade a ela sobre o .env.
+LANGUAGE = _language(os.getenv("SPEECH_LANGUAGE", "pt"))
 MODELS_DIR = os.getenv("HF_HOME", "/models")
 NOTES_DIR = Path(os.getenv("NOTES_DIR", "/data/notes"))
 CONFIG_DIR = Path(os.getenv("CONFIG_DIR", "/data/config"))

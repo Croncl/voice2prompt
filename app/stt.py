@@ -51,7 +51,7 @@ def preload_in_background() -> threading.Thread:
 
 
 def transcribe_file(path: str) -> tuple[str, str | None]:
-    """Devolve (texto, idioma). O idioma é o configurado ou, com LANGUAGE=auto, o detectado."""
+    """Devolve (texto, idioma). O idioma é o configurado ou, com SPEECH_LANGUAGE=auto, o detectado."""
     lang = None if config.LANGUAGE.lower() == "auto" else config.LANGUAGE
     terms = userconf.load_glossary()
     hints = ", ".join(terms) if terms else None

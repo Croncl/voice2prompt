@@ -3,3 +3,6 @@ uvicorn[standard]==0.54.0
 httpx==0.29.0
 python-multipart==0.0.34
 faster-whisper==1.2.1
+# dependência do faster-whisper; fixada porque o av 19 removeu o argumento
+# metadata_errors que o faster-whisper 1.2.1 usa ao abrir o áudio
+av==18.1.1

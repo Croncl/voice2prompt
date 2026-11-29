@@ -79,7 +79,7 @@ def system_prompt(language: str | None) -> str:
 
 class OrganizeRequest(BaseModel):
     mode: str = "topicos"
-    language: str | None = None  # idioma detectado pelo Whisper (quando LANGUAGE=auto)
+    language: str | None = None  # idioma detectado pelo Whisper (quando SPEECH_LANGUAGE=auto)
     notes: list[str] = []
     draft: str | None = None
     addition: str | None = None
