@@ -4,50 +4,151 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>voice2prompt</title>
+<script>
+  // aplica o tema salvo antes de pintar (evita piscar)
+  try { const t = localStorage.getItem('v2p.theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* sem storage */ }
+</script>
 <style>
-  :root { --bg:#fafaf7; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#dcdcd4; --accent:#1f6feb; --rec:#d93025; --ok:#1a7f37; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#161614; --fg:#ececE6; --muted:#9a9a92; --card:#1f1f1c; --line:#34342f; --accent:#5b9dff; --rec:#ff6b5e; --ok:#4cc26a; }
+  /* ===== tokens: claro em :root, escuro via sistema ou data-theme ===== */
+  :root {
+    color-scheme: light;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+    --bg-0:#eef3fb; --bg-1:#e4ecf8; --panel:rgba(255,255,255,.88); --field:#ffffff;
+    --border:#b8cce4; --border-soft:#cddaee;
+    --fg:#0d1a2e; --fg-dim:#2d4a6e;
+    --blue:#1a6fce; --teal:#0b7a6f; --green:#0a7f36; --red:#b8432c; --amber:#9a5f0a;
+    --on-accent:#ffffff;
+    --blue-soft:rgba(26,111,206,.10); --red-soft:rgba(184,67,44,.10); --amber-soft:rgba(154,95,10,.12);
+    --glow1:rgba(26,111,206,.10); --glow2:rgba(14,143,130,.08); --grid:rgba(26,111,206,.05);
+    --shadow:0 8px 24px rgba(13,26,46,.10);
   }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg-0:#080d14; --bg-1:#0d1520; --panel:rgba(13,21,32,.86); --field:#0b131e;
+      --border:#1e3050; --border-soft:#172540;
+      --fg:#e6edf8; --fg-dim:#a3b8d4;
+      --blue:#58a6ff; --teal:#39d9c8; --green:#3fd966; --red:#f78166; --amber:#f0a732;
+      --on-accent:#06101c;
+      --blue-soft:rgba(88,166,255,.14); --red-soft:rgba(247,129,102,.14); --amber-soft:rgba(240,167,50,.14);
+      --glow1:rgba(88,166,255,.14); --glow2:rgba(57,217,200,.10); --grid:rgba(88,166,255,.04);
+      --shadow:0 8px 24px rgba(0,0,0,.45);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-0:#080d14; --bg-1:#0d1520; --panel:rgba(13,21,32,.86); --field:#0b131e;
+    --border:#1e3050; --border-soft:#172540;
+    --fg:#e6edf8; --fg-dim:#a3b8d4;
+    --blue:#58a6ff; --teal:#39d9c8; --green:#3fd966; --red:#f78166; --amber:#f0a732;
+    --on-accent:#06101c;
+    --blue-soft:rgba(88,166,255,.14); --red-soft:rgba(247,129,102,.14); --amber-soft:rgba(240,167,50,.14);
+    --glow1:rgba(88,166,255,.14); --glow2:rgba(57,217,200,.10); --grid:rgba(88,166,255,.04);
+    --shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; }
-  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:14px; }
-  h1 { font-size:20px; margin:0; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; gap:10px; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin:0; min-height:100vh; color:var(--fg); font:16px/1.55 var(--font);
+    background:
+      radial-gradient(900px 600px at 10% 0%, var(--glow1), transparent 60%),
+      radial-gradient(800px 600px at 95% 100%, var(--glow2), transparent 60%),
+      linear-gradient(160deg, var(--bg-0), var(--bg-1) 50%, var(--bg-0));
+    background-attachment: fixed;
+    transition: background-color .3s, color .3s;
+  }
+  body::after {
+    content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(circle at 50% 30%, #000, transparent 75%);
+    mask-image: radial-gradient(circle at 50% 30%, #000, transparent 75%);
+  }
+  main { max-width:780px; margin:0 auto; padding:20px 16px 48px; display:grid; gap:16px; }
+
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .logo { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; font-size:20px;
+    background:linear-gradient(135deg, var(--blue), var(--teal)); }
+  h1 { font-size:20px; margin:0; letter-spacing:-.01em;
+    background:linear-gradient(135deg, var(--fg) 20%, var(--blue) 70%, var(--teal));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+  .hdr-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  #health { font:600 12px/1.3 var(--mono); color:var(--fg-dim); padding:4px 10px; border-radius:999px;
+    background:var(--blue-soft); border:1px solid var(--border-soft); }
+  #health:empty { display:none; }
+  #health.ready { color:var(--green); }
+  #health.err { color:var(--red); background:var(--red-soft); }
+
+  .card { background:var(--panel); border:1px solid var(--border-soft); border-radius:16px; padding:16px;
+    display:grid; gap:12px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  label { color:var(--muted); font-size:14px; }
-  select, textarea, button { font:inherit; color:inherit; }
-  input[type=text] { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; }
-  select, textarea { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; }
-  select { width:auto; }
-  textarea { min-height:90px; resize:vertical; }
-  #draft { min-height:240px; }
-  button { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  button.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
-  button:disabled { opacity:.5; cursor:default; }
-  #rec { width:100%; padding:18px; font-size:18px; }
-  #rec.on { background:var(--rec); border-color:var(--rec); color:#fff; }
-  #status { color:var(--muted); font-size:14px; min-height:20px; }
+  label, .lbl { color:var(--fg-dim); font-size:14px; font-weight:600; }
+  .check { font-weight:400; display:inline-flex; gap:6px; align-items:center; min-height:44px; }
+  input[type=checkbox] { width:18px; height:18px; accent-color:var(--teal); }
+
+  select, textarea, input[type=text], button { font:inherit; color:inherit; }
+  select, textarea, input[type=text] {
+    background:var(--field); color:var(--fg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; width:100%;
+  }
+  select { width:auto; min-height:44px; }
+  textarea { min-height:100px; resize:vertical; }
+  #draft { min-height:260px; font-family:var(--mono); font-size:14.5px; line-height:1.6; }
+  ::placeholder { color:var(--fg-dim); opacity:.75; }
+
+  button {
+    min-height:44px; padding:10px 16px; border-radius:999px; cursor:pointer; font-weight:600;
+    background:var(--blue-soft); color:var(--fg); border:1px solid var(--border);
+    transition: filter .2s, box-shadow .2s, border-color .2s, background .2s;
+  }
+  button:hover:not(:disabled) { border-color:var(--blue); box-shadow:0 0 14px var(--glow1); }
+  button.primary { background:linear-gradient(135deg, var(--blue), var(--teal)); color:var(--on-accent); border-color:transparent; }
+  button.ok { background:var(--green); color:var(--on-accent); border-color:transparent; }
+  button.primary:hover:not(:disabled), button.ok:hover:not(:disabled) { filter:brightness(1.08); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #rec { width:100%; padding:18px; font-size:18px; border-radius:14px; }
+  #rec.on { background:var(--red); color:var(--on-accent); animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 8px var(--red-soft); } }
+  .theme-toggle { min-height:36px; padding:6px 12px; font-size:13px; font-weight:500; background:transparent; }
+
+  :focus-visible { outline:3px solid var(--teal); outline-offset:2px; }
+  select:focus-visible, textarea:focus-visible, input:focus-visible { outline-offset:0; border-color:var(--teal); }
+
+  #status { color:var(--fg-dim); font-size:14px; min-height:22px; }
   #status.busy::after { content:" …"; }
-  #status.err { color:var(--rec); }
-  ul { margin:0; padding-left:20px; }
-  .hidden { display:none; }
-  header { justify-content:space-between; }
-  #health { color:var(--muted); font-size:13px; }
-  #health.err { color:var(--rec); }
+  #status.err { color:var(--red); }
+  #qbox { border-left:4px solid var(--amber); background:var(--amber-soft); border-radius:0 10px 10px 0; padding:10px 14px; }
+  #qbox .lbl { color:var(--amber); }
+  ul { margin:6px 0 0; padding-left:20px; }
+  li::marker { color:var(--teal); }
+  .hidden { display:none !important; }
+
+  @media (max-width:520px) {
+    main { padding-top:14px; }
+    .actions button, .actions select { flex:1 1 calc(50% - 8px); }
+    .actions #save { flex-basis:100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
 <main>
-  <header class="row"><h1>🎙️ voice2prompt</h1><span id="health"></span></header>
+  <header>
+    <div class="brand"><div class="logo" aria-hidden="true">🎙️</div><h1>voice2prompt</h1></div>
+    <div class="hdr-right">
+      <span id="health" role="status"></span>
+      <button id="theme" class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">◐ Tema</button>
+    </div>
+  </header>
 
   <section class="card">
-    <button id="rec" class="primary">● Gravar</button>
+    <button id="rec" class="primary" type="button" aria-pressed="false">● Gravar</button>
     <div class="row">
       <label for="mode">Formato</label>
       <select id="mode"><option value="topicos">Tópicos</option></select>
-      <label><input type="checkbox" id="auto" checked> organizar ao terminar de gravar</label>
+      <label class="check"><input type="checkbox" id="auto" checked> organizar ao terminar de gravar</label>
     </div>
     <label for="input">O que você falou (edite ou digite aqui; vira o ajuste após o primeiro rascunho)</label>
     <textarea id="input" placeholder="A transcrição aparece aqui…"></textarea>
@@ -55,7 +156,7 @@
       <button id="organize" class="primary">Organizar</button>
       <button id="reset">Nova ideia</button>
     </div>
-    <div id="status"></div>
+    <div id="status" role="status" aria-live="polite"></div>
   </section>
 
   <section id="result" class="card hidden">
@@ -64,10 +165,10 @@
     <label for="draft">Rascunho organizado (editável)</label>
     <textarea id="draft"></textarea>
     <div id="qbox" class="hidden">
-      <label>Faltam informações. Responda por voz ou texto acima:</label>
+      <p class="lbl" style="margin:0">Faltam informações. Responda por voz ou texto acima:</p>
       <ul id="questions"></ul>
     </div>
-    <div class="row">
+    <div class="row actions">
       <button id="save" class="ok">✔ Aprovar e salvar</button>
       <select id="format" aria-label="Formato do arquivo">
         <option value="txt">.txt</option>
@@ -127,6 +228,7 @@ async function toggleRec() {
     stream.getTracks().forEach((t) => t.stop());
     state.recorder = null;
     $('rec').classList.remove('on');
+    $('rec').setAttribute('aria-pressed', 'false');
     $('rec').textContent = '● Gravar';
     const blob = new Blob(state.chunks, { type: rec.mimeType || 'audio/webm' });
     await transcribe(blob);
@@ -134,6 +236,7 @@ async function toggleRec() {
   rec.start();
   state.recorder = rec;
   $('rec').classList.add('on');
+  $('rec').setAttribute('aria-pressed', 'true');
   $('rec').textContent = '■ Parar';
   setStatus('Gravando…');
 }
@@ -271,6 +374,14 @@ $('title').addEventListener('input', () => { state.titleEdited = $('title').valu
 $('draft').addEventListener('input', () => { state.draft = $('draft').value; });
 $('mode').addEventListener('change', () => { if (state.draft && !state.busy) organize(); });
 
+// ---------- tema claro/escuro (padrão: o do sistema)
+$('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('v2p.theme', root.dataset.theme); } catch (e) { /* sem storage */ }
+});
+
 // ---------- formatos (config/modes.json)
 async function loadModes() {
   try {
@@ -296,7 +407,7 @@ async function checkHealth() {
   if (h.whisper_error) { parts.push('Whisper falhou: ' + h.whisper_error); err = true; }
   else if (!h.whisper_ready) parts.push('carregando o Whisper "' + h.whisper_model + '"…');
   $('health').textContent = parts.length ? parts.join(' · ') : '✓ pronto';
-  $('health').className = err ? 'err' : '';
+  $('health').className = err ? 'err' : (parts.length ? '' : 'ready');
   if (!h.ollama || !h.model_ready || (!h.whisper_ready && !h.whisper_error)) setTimeout(checkHealth, 3000);
 }
 checkHealth();
