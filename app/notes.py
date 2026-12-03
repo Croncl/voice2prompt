@@ -16,11 +16,21 @@ def safe_filename(name: str | None, now: datetime, ext: Format = "txt") -> str:
     return f"{stamp}_{stem}.{ext}" if stem else f"{stamp}.{ext}"
 
 
-def save_note(text: str, name: str | None = None, ext: Format = "txt") -> Path:
-    path = config.NOTES_DIR / safe_filename(name, datetime.now(), ext)
+def save_note(
+    text: str, name: str | None = None, ext: Format = "txt", replace: str | None = None
+) -> tuple[Path, bool]:
+    """Grava a nota. Com `replace` (nome de uma nota existente), atualiza esse arquivo em vez de criar
+    outro; se o formato mudou, troca só a extensão. Devolve (caminho, se_atualizou)."""
+    old = _note_path(replace) if replace else None
+    if old is not None:
+        path = old.with_suffix("." + ext)
+    else:
+        path = config.NOTES_DIR / safe_filename(name, datetime.now(), ext)
     config.NOTES_DIR.mkdir(parents=True, exist_ok=True)
     path.write_text(text.strip() + "\n", encoding="utf-8")
-    return path
+    if old is not None and old != path:
+        old.unlink(missing_ok=True)
+    return path, old is not None
 
 
 NAME_RE = re.compile(r"^[\w\-]+\.(txt|md)$")

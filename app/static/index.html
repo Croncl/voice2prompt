@@ -135,8 +135,19 @@
     .actions #save { flex-basis:100%; }
   }
   /* gravação: medidor e cronômetro */
-  .meter { height:8px; border-radius:999px; background:var(--border-soft); overflow:hidden; }
-  .meter i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--teal), var(--blue)); transition:width .08s linear; }
+  .meter { display:grid; gap:6px; }
+  .meter-bar { position:relative; height:14px; border-radius:999px; background:var(--border-soft); overflow:hidden; }
+  /* a faixa colorida ocupa a barra toda; o nível só revela parte dela (verde → âmbar → vermelho) */
+  .meter-bar i { position:absolute; inset:0; clip-path:inset(0 100% 0 0);
+    background:linear-gradient(90deg, var(--green) 0 65%, var(--amber) 80%, var(--red) 95%); transition:clip-path .06s linear; }
+  .meter-bar b { position:absolute; top:0; bottom:0; width:3px; left:0; background:var(--fg); opacity:.55; border-radius:2px; }
+  .meter-info { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; font-size:13px; color:var(--fg-dim); }
+  #mic-name { overflow-wrap:anywhere; }
+  #mic-state { font-weight:600; }
+  #mic-state::before { content:'●'; margin-right:5px; }
+  #mic-state.ok { color:var(--green); }
+  #mic-state.quiet { color:var(--fg-dim); }
+  #mic-state.dead { color:var(--red); }
   /* barra de progresso da organização */
   .busy-row { justify-content:space-between; }
   #cancel { min-height:36px; padding:6px 14px; font-size:14px; color:var(--red); border-color:var(--red); background:var(--red-soft); }
@@ -159,6 +170,19 @@
   #notes-list button { min-height:36px; padding:4px 12px; font-size:13px; }
   #notes-list button.del { color:var(--red); }
   .empty { color:var(--fg-dim); font-size:14px; }
+  /* falas gravadas (revisão do texto real falado) */
+  .utt-filter { margin:10px 0 8px; }
+  #utt-list { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+  #utt-list li { display:grid; gap:8px; padding:10px 12px; border:1px solid var(--border-soft); border-radius:12px; background:var(--field); }
+  #utt-list .uh { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:13px; color:var(--fg-dim); }
+  #utt-list .pill.todo { background:var(--amber-soft); color:var(--amber); }
+  #utt-list audio { width:100%; height:36px; }
+  #utt-list .heard { font-size:13px; color:var(--fg-dim); margin:0; }
+  #utt-list .heard b { color:var(--fg); font-weight:600; }
+  #utt-list textarea { min-height:90px; }
+  #utt-list .row { justify-content:space-between; }
+  #utt-list button { min-height:36px; padding:4px 12px; font-size:13px; }
+  #utt-list button.del { color:var(--red); }
   /* atalhos */
   .keys { color:var(--fg-dim); font-size:13px; text-align:center; }
   kbd { font:600 11px var(--mono); padding:1px 6px; border-radius:5px; border:1px solid var(--border); background:var(--field); color:var(--fg); }
@@ -181,16 +205,22 @@
       <button id="rec" class="primary" type="button" aria-pressed="false">● Gravar</button>
       <button id="discard" class="hidden" type="button" title="Parar e jogar fora esta gravação (Esc)">🗑 Descartar</button>
     </div>
-    <div id="meter" class="meter hidden" role="presentation"><i></i></div>
+    <div id="meter" class="meter hidden">
+      <div class="meter-bar" role="presentation"><i></i><b></b></div>
+      <div class="meter-info">
+        <span id="mic-name"></span>
+        <span id="mic-state" role="status" aria-live="polite"></span>
+      </div>
+    </div>
     <div class="row">
       <label for="mode">Formato</label>
       <select id="mode"><option value="topicos">Tópicos</option></select>
-      <label class="check"><input type="checkbox" id="auto" checked> organizar ao terminar de gravar</label>
     </div>
     <label for="input">O que você falou (edite ou digite aqui; vira o ajuste após o primeiro rascunho)</label>
     <textarea id="input" placeholder="A transcrição aparece aqui…"></textarea>
     <div class="row">
-      <button id="organize" class="primary" type="button">Organizar</button>
+      <button id="organize" class="primary" type="button" title="A IA monta o rascunho no formato escolhido (Ctrl+Enter)">✨ Gerar rascunho</button>
+      <button id="save-utt" type="button" title="Guarda o texto da caixa como o que você realmente falou, sem gerar rascunho">💾 Salvar transcrição</button>
       <button id="reset" type="button">Nova ideia</button>
     </div>
     <div class="row busy-row">
@@ -210,7 +240,7 @@
     </div>
     <label for="title">Título (vira o nome do arquivo)</label>
     <input id="title" type="text" placeholder="Sugerido pelo LLM">
-    <label for="draft">Rascunho organizado (editável)</label>
+    <label for="draft">Rascunho (editável)</label>
     <textarea id="draft"></textarea>
     <div id="qbox" class="hidden">
       <p class="lbl" style="margin:0">Faltam informações. Responda por voz ou texto acima:</p>
@@ -236,7 +266,17 @@
     </details>
   </section>
 
-  <p class="keys">Atalhos: <kbd>Espaço</kbd> gravar/parar · <kbd>Esc</kbd> descartar gravação ou cancelar · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> organizar · <kbd>Ctrl</kbd>+<kbd>S</kbd> salvar · <kbd>Ctrl</kbd>+<kbd>Z</kbd> no rascunho também desfaz a digitação</p>
+  <section class="card">
+    <details class="hist" id="utts">
+      <summary>Falas gravadas <span id="ucount" class="pill"></span></summary>
+      <p class="empty">Ouça o áudio e deixe no campo exatamente o que você falou. É isso que treina o reconhecimento de voz.</p>
+      <label class="check utt-filter"><input type="checkbox" id="utt-todo"> só as não revisadas</label>
+      <ul id="utt-list"></ul>
+      <p id="utt-empty" class="empty hidden">Nenhuma fala por aqui.</p>
+    </details>
+  </section>
+
+  <p class="keys">Atalhos: <kbd>Espaço</kbd> gravar/parar · <kbd>Esc</kbd> descartar gravação ou cancelar · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> gerar rascunho · <kbd>Ctrl</kbd>+<kbd>S</kbd> salvar · <kbd>Ctrl</kbd>+<kbd>Z</kbd> no rascunho também desfaz a digitação</p>
 </main>
 
 <script>
@@ -244,8 +284,9 @@ const $ = (id) => document.getElementById(id);
 const SESSION_KEY = 'v2p.session';
 const state = {
   notes: [], draft: null, language: null, titleEdited: false,
-  versions: [], vi: -1, saved: null,           // versões {draft, title, questions}; texto salvo por último
-  recorder: null, chunks: [], discard: false, recTimer: null, audioCtx: null,
+  versions: [], vi: -1, saved: null, savedFile: null, // versões {draft, title, questions}; texto e arquivo salvos por último
+  utts: [], pending: null,                     // falas da sessão na base; fala ainda não revisada
+  recorder: null, chunks: [], discard: false, recTimer: null, audioCtx: null, recHeard: null,
   busy: false, abort: null, busyTimer: null, whisperReady: false,
 };
 
@@ -289,23 +330,53 @@ function setBusy(label, abort) {
 }
 
 // ---------- gravação
+// Escala do medidor em dBFS: -60 dB = vazio, 0 dB = cheio. Voz normal fica entre -35 e -15.
+const METER_FLOOR_DB = -60;
+const SIGNAL_DB = -62;  // acima disso o microfone está mandando algo (até o ruído da sala passa)
+const VOICE_DB = -42;   // acima disso, provavelmente alguém falando
+const DEAD_AFTER_MS = 2000;
+
 function startMeter(stream) {
+  state.recHeard = null;  // null = não deu para medir
+  const track = stream.getAudioTracks()[0];
+  $('mic-name').textContent = track && track.label ? '🎙 ' + track.label : '';
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const an = ctx.createAnalyser();
     an.fftSize = 1024;
     ctx.createMediaStreamSource(stream).connect(an);
     const buf = new Float32Array(an.fftSize);
-    const bar = $('meter').firstElementChild;
+    const fill = $('meter').querySelector('i');
+    const peakMark = $('meter').querySelector('b');
+    const micState = $('mic-state');
     state.audioCtx = ctx;
+    state.recHeard = false;
     $('meter').classList.remove('hidden');
+    const t0 = performance.now();
+    let peak = 0, peakAt = 0, shown = '';
+    const show = (cls, txt) => {  // só mexe no texto quando muda (não inunda o leitor de tela)
+      if (shown === cls) return;
+      shown = cls;
+      micState.className = cls;
+      micState.textContent = txt;
+    };
     const draw = () => {
       if (state.audioCtx !== ctx) return;
       an.getFloatTimeDomainData(buf);
       let sum = 0;
       for (const v of buf) sum += v * v;
-      const rms = Math.sqrt(sum / buf.length);
-      bar.style.width = Math.min(100, rms * 400) + '%';
+      const db = 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-9);
+      const pct = Math.max(0, Math.min(100, (1 - db / METER_FLOOR_DB) * 100));
+      fill.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+      const now = performance.now();
+      // marcador de pico: segura 1 s e depois desce devagar
+      if (pct >= peak) { peak = pct; peakAt = now; } else if (now - peakAt > 1000) peak = Math.max(pct, peak - 0.6);
+      peakMark.style.left = `calc(${peak}% - 3px)`;
+      if (db > SIGNAL_DB) state.recHeard = true;
+      if (db > VOICE_DB) show('ok', 'Captando som');
+      else if (state.recHeard) show('quiet', 'Silêncio');
+      else if (now - t0 > DEAD_AFTER_MS) show('dead', 'Sem sinal do microfone: veja se está mudo ou reconecte o cabo');
+      else show('quiet', 'Ouvindo…');
       requestAnimationFrame(draw);
     };
     draw();
@@ -380,31 +451,39 @@ async function transcribe(blob) {
   try {
     const fd = new FormData();
     fd.append('audio', blob, 'rec.webm');
-    const { text, language } = await api('/api/transcribe', { method: 'POST', body: fd, signal: ctl.signal });
+    const { text, language, utterance_id } = await api('/api/transcribe', { method: 'POST', body: fd, signal: ctl.signal });
     setBusy(null);
     if (language) state.language = language;
-    if (!text) { setStatus('Não ouvi nada. Tente de novo.', 'err'); return; }
+    if (!text) {
+      setStatus(state.recHeard === false
+        ? 'O microfone não captou som nenhum. Veja se está mudo ou reconecte o cabo.'
+        : 'Não ouvi nada. Tente de novo.', 'err');
+      return;
+    }
     const cur = $('input').value.trim();
     $('input').value = cur ? cur + ' ' + text : text;
+    if (utterance_id) {
+      state.utts.push(utterance_id);
+      // Fala "sozinha" na caixa: o texto que for organizado é a revisão dela (ver reportReview).
+      state.pending = cur ? null : utterance_id;
+    }
     saveSession();
     setStatus('Transcrito.');
-    if ($('auto').checked) await organize();
   } catch (e) {
     setBusy(null);
     setStatus(e.name === 'AbortError' ? 'Transcrição cancelada.' : e.message, e.name === 'AbortError' ? '' : 'err');
   }
 }
 
-// ---------- organizar
-// ignoreInput: reorganiza o rascunho sem usar o texto da caixa (ele continua lá).
-async function organize(opts = {}) {
+// ---------- gerar rascunho (com o texto da caixa; sem texto, reescreve o rascunho no formato atual)
+async function organize() {
   if (state.busy) return;
-  const text = opts.ignoreInput ? '' : $('input').value.trim();
+  const text = $('input').value.trim();
   const hasDraft = !!state.draft;
   if (!text && !hasDraft) return;
-  if (text) state.notes.push(text);
+  if (text) { state.notes.push(text); reportReview(text); }
   const ctl = new AbortController();
-  setBusy('Organizando', ctl);
+  setBusy('Gerando rascunho', ctl);
   try {
     const data = await api('/api/organize', {
       method: 'POST',
@@ -419,15 +498,45 @@ async function organize(opts = {}) {
       }),
     });
     setBusy(null);
-    if (!opts.ignoreInput) $('input').value = '';
+    $('input').value = '';
     const title = data.title && !state.titleEdited ? data.title : $('title').value;
     pushVersion({ draft: data.draft, title, questions: data.questions });
     setStatus(data.questions.length ? 'Confira o rascunho e responda as perguntas, se quiser.' : 'Confira o rascunho.');
   } catch (e) {
     setBusy(null);
     if (text) state.notes.pop();
-    setStatus(e.name === 'AbortError' ? 'Organização cancelada.' : e.message, e.name === 'AbortError' ? '' : 'err');
+    setStatus(e.name === 'AbortError' ? 'Geração do rascunho cancelada.' : e.message, e.name === 'AbortError' ? '' : 'err');
   }
+}
+
+// Guarda o texto da caixa como revisão da fala, quando ela é a única coisa ali.
+// Se a caixa misturava texto digitado ou várias falas, não dá para alinhar áudio e texto: não envia.
+function reportReview(text) {
+  const id = state.pending;
+  state.pending = null;
+  if (!id) return;
+  api('/api/utterances/' + encodeURIComponent(id), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reviewed_text: text }),
+  }).catch(() => { /* a base é opcional: não atrapalha a organização */ });
+}
+
+// Botão "Salvar transcrição": guarda o texto corrigido da fala sem organizar e limpa a caixa
+// para a próxima gravação.
+async function saveTranscript() {
+  const text = $('input').value.trim();
+  if (!text) { setStatus('A caixa está vazia.', 'err'); return; }
+  const id = state.pending;
+  if (!id) {
+    setStatus('A caixa não tem só uma fala gravada (tem texto digitado ou várias falas). Corrija cada uma em "Falas gravadas".', 'err');
+    return;
+  }
+  if (!(await patchUtt(id, { reviewed_text: text }, 'Transcrição salva. Pode gravar a próxima.'))) return;
+  state.pending = null;
+  $('input').value = '';
+  saveSession();
+  if ($('utts').open) loadUtts();
 }
 
 // ---------- versões (desfazer/refazer)
@@ -484,7 +593,7 @@ function saveSession() {
   snapshotCurrent();
   store.set(SESSION_KEY, JSON.stringify({
     notes: state.notes, language: state.language, titleEdited: state.titleEdited,
-    versions: state.versions, vi: state.vi, saved: state.saved,
+    versions: state.versions, vi: state.vi, saved: state.saved, savedFile: state.savedFile, utts: state.utts, pending: state.pending,
     input: $('input').value, mode: state.pendingMode || $('mode').value,
   }));
 }
@@ -495,7 +604,8 @@ function restoreSession() {
   if (!s) return;
   Object.assign(state, {
     notes: s.notes || [], language: s.language || null, titleEdited: !!s.titleEdited,
-    versions: s.versions || [], vi: Number.isInteger(s.vi) ? s.vi : -1, saved: s.saved || null,
+    versions: s.versions || [], vi: Number.isInteger(s.vi) ? s.vi : -1, saved: s.saved || null, savedFile: s.savedFile || null,
+    utts: s.utts || [], pending: s.pending || null,
   });
   $('input').value = s.input || '';
   if (s.mode) state.pendingMode = s.mode;
@@ -506,16 +616,22 @@ function restoreSession() {
 async function save() {
   const text = $('draft').value.trim();
   if (!text || state.busy) return;
+  if (text === state.saved) { setStatus('Esta nota já está salva' + (state.savedFile ? ': notes/' + state.savedFile : '') + '.'); return; }
   try {
     const r = await api('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, name: $('title').value.trim() || null, format: $('format').value }),
+      body: JSON.stringify({
+        text, name: $('title').value.trim() || null, format: $('format').value,
+        mode: $('mode').value, inputs: state.notes, utterance_ids: state.utts,
+        replace: state.savedFile,  // já salvou nesta sessão: atualiza o mesmo arquivo
+      }),
     });
     state.saved = text;
+    state.savedFile = r.file;
     updateUnsaved();
     saveSession();
-    setStatus('Salvo: notes/' + r.file);
+    setStatus((r.updated ? 'Atualizado: notes/' : 'Salvo: notes/') + r.file);
     loadNotes();
   } catch (e) { setStatus(e.message, 'err'); }
 }
@@ -556,7 +672,7 @@ function reset(force) {
   if (state.busy) return false;
   if (!force && isUnsaved() && !confirm('O rascunho atual não foi salvo. Descartar mesmo assim?')) return false;
   if (window.speechSynthesis) window.speechSynthesis.cancel();
-  Object.assign(state, { notes: [], draft: null, language: null, titleEdited: false, versions: [], vi: -1, saved: null });
+  Object.assign(state, { notes: [], draft: null, language: null, titleEdited: false, versions: [], vi: -1, saved: null, savedFile: null, utts: [], pending: null });
   $('input').value = '';
   $('draft').value = '';
   $('title').value = '';
@@ -567,16 +683,76 @@ function reset(force) {
   return true;
 }
 
-// Trocar o formato reorganiza o rascunho; se há texto na caixa, pergunta o que fazer com ele.
+// Trocar o formato não dispara nada: vale na próxima vez que clicar em "Gerar rascunho".
 function onModeChange() {
   saveSession();
-  if (!state.draft || state.busy) return;
-  if ($('input').value.trim()) {
-    const usar = confirm('Há texto na caixa de entrada.\n\nOK: incorporar esse texto ao trocar o formato.\nCancelar: trocar o formato sem usar o texto (ele continua na caixa).');
-    organize({ ignoreInput: !usar });
-  } else {
-    organize();
+  if (state.draft && !state.busy) setStatus('Formato trocado. Clique em Gerar rascunho para reescrever neste formato.');
+}
+
+// ---------- falas gravadas: ouvir e corrigir o texto realmente falado
+const fmtIso = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+async function loadUtts() {
+  let list;
+  try { list = await api('/api/utterances'); } catch (e) { setStatus(e.message, 'err'); return; }
+  const todo = list.filter((u) => !u.reviewed_text).length;
+  $('ucount').textContent = list.length ? (todo ? todo + ' a revisar · ' : '') + list.length : '';
+  const shown = $('utt-todo').checked ? list.filter((u) => !u.reviewed_text) : list;
+  const ul = $('utt-list');
+  ul.innerHTML = '';
+  $('utt-empty').classList.toggle('hidden', shown.length > 0);
+  shown.forEach((u) => ul.appendChild(uttItem(u)));
+}
+
+function uttItem(u) {
+  const label = fmtIso(u.created_at);
+  const status = el('span', { className: 'pill' + (u.reviewed_text ? '' : ' todo'), textContent: u.reviewed_text ? 'revisada' : 'não revisada' });
+  const head = el('div', { className: 'uh' }, el('span', { textContent: label }),
+    u.duration_s ? el('span', { textContent: fmtTime(u.duration_s) }) : '', status);
+  const kids = [head];
+  if (u.has_audio) {
+    kids.push(el('audio', { controls: true, preload: 'none', src: '/api/utterances/' + encodeURIComponent(u.id) + '/audio' }));
   }
+  kids.push(el('p', { className: 'heard' }, el('b', { textContent: 'O Whisper ouviu: ' }), u.raw_text));
+  const ta = el('textarea', { value: u.reviewed_text || u.raw_text });
+  ta.setAttribute('aria-label', 'Texto realmente falado em ' + label);
+  kids.push(ta);
+  const keep = el('input', { type: 'checkbox', checked: u.keep_for_training });
+  keep.onchange = () => patchUtt(u.id, { keep_for_training: keep.checked }, keep.checked ? 'Fala volta a ser usada no treino.' : 'Fala fora do treino.');
+  const save = el('button', { type: 'button', className: 'ok', textContent: 'Salvar correção' });
+  save.onclick = async () => {
+    if (await patchUtt(u.id, { reviewed_text: ta.value }, 'Correção salva.')) loadUtts();
+  };
+  const del = el('button', { type: 'button', className: 'del', textContent: 'Apagar' });
+  del.setAttribute('aria-label', 'Apagar a fala de ' + label);
+  del.onclick = () => deleteUtt(u.id);
+  kids.push(el('div', { className: 'row' },
+    el('label', { className: 'check' }, keep, ' usar no treino'),
+    el('span', { className: 'row' }, save, del)));
+  return el('li', {}, ...kids);
+}
+
+async function patchUtt(id, body, msg) {
+  try {
+    await api('/api/utterances/' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    setStatus(msg);
+    return true;
+  } catch (e) { setStatus(e.message, 'err'); return false; }
+}
+
+async function deleteUtt(id) {
+  if (!confirm('Apagar esta fala e o áudio dela? Não dá para desfazer.')) return;
+  try {
+    await api('/api/utterances/' + encodeURIComponent(id), { method: 'DELETE' });
+    state.utts = state.utts.filter((x) => x !== id);
+    if (state.pending === id) state.pending = null;
+    saveSession();
+    setStatus('Fala apagada.');
+    loadUtts();
+  } catch (e) { setStatus(e.message, 'err'); }
 }
 
 // ---------- histórico de notas
@@ -628,7 +804,7 @@ async function openNote(file) {
   state.titleEdited = !!title;
   state.saved = text;
   pushVersion({ draft: text, title, questions: [] });
-  setStatus('Nota aberta como rascunho. Ajustes salvam um arquivo novo.');
+  setStatus('Nota aberta como rascunho. Se ajustar, salvar cria um arquivo novo (o original fica como está).');
   $('draft').focus();
 }
 
@@ -644,6 +820,7 @@ async function deleteNote(file) {
 // ---------- eventos
 $('format').value = store.get('v2p.format') || 'txt';
 $('format').addEventListener('change', () => store.set('v2p.format', $('format').value));
+$('save-utt').addEventListener('click', saveTranscript);
 $('rec').addEventListener('click', toggleRec);
 $('discard').addEventListener('click', discardRec);
 $('organize').addEventListener('click', () => organize());
@@ -660,6 +837,8 @@ $('draft').addEventListener('input', () => { state.draft = $('draft').value; upd
 $('input').addEventListener('input', saveSession);
 $('mode').addEventListener('change', onModeChange);
 $('hist').addEventListener('toggle', () => { if ($('hist').open) loadNotes(); });
+$('utts').addEventListener('toggle', () => { if ($('utts').open) loadUtts(); });
+$('utt-todo').addEventListener('change', loadUtts);
 
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;

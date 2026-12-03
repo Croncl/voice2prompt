@@ -1,0 +1,2 @@
+# Mesmas regras do app/ para o resto do repositório (knowledge/, worker/, mcp/).
+extend = "app/pyproject.toml"

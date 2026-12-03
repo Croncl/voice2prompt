@@ -31,7 +31,8 @@ services:
 
   app:
     build:
-      context: ./app
+      context: .
+      dockerfile: app/Dockerfile
       args:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
@@ -52,10 +53,12 @@ services:
       MAX_AUDIO_MB: ${MAX_AUDIO_MB:-50}
       PRELOAD_WHISPER: ${PRELOAD_WHISPER:-1}
       GLOSSARY: ${GLOSSARY:-}
+      KEEP_AUDIO: ${KEEP_AUDIO:-1}
       TZ: ${TZ:-America/Sao_Paulo}
     volumes:
       - ./notes:/data/notes
       - ./config:/data/config
+      - ./data:/data/kb
       - models:/models
 
 volumes:

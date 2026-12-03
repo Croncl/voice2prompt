@@ -5,15 +5,16 @@ import os
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import config
+import kb
 import llm
 import notes
 import stt
@@ -33,7 +34,10 @@ app = FastAPI(title="voice2prompt", lifespan=lifespan)
 
 
 @app.post("/api/transcribe")
-def transcribe(audio: Annotated[UploadFile, File()]):
+def transcribe(
+    audio: Annotated[UploadFile, File()],
+    source: Annotated[Literal["app", "desktop"], Form()] = "app",
+):
     data = audio.file.read(config.MAX_AUDIO_BYTES + 1)
     if len(data) > config.MAX_AUDIO_BYTES:
         raise HTTPException(413, f"Áudio maior que {config.MAX_AUDIO_BYTES // (1024 * 1024)} MB.")
@@ -42,12 +46,61 @@ def transcribe(audio: Annotated[UploadFile, File()]):
         tmp.write(data)
         path = tmp.name
     try:
-        text, language = stt.transcribe_file(path)
+        tr = stt.transcribe_file(path)
+        # Grava a fala (e move o áudio para a base, se KEEP_AUDIO). Falas vazias não interessam.
+        utterance_id = kb.record_utterance(path, suffix, tr, source) if tr.text else None
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"Falha na transcrição: {exc}") from exc
     finally:
-        os.unlink(path)
-    return {"text": text, "language": language}
+        if os.path.exists(path):
+            os.unlink(path)
+    return {"text": tr.text, "language": tr.language, "utterance_id": utterance_id}
+
+
+AUDIO_TYPES = {
+    ".webm": "audio/webm",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".mp4": "audio/mp4",
+    ".m4a": "audio/mp4",
+}
+
+
+@app.get("/api/utterances")
+def list_utterances():
+    return kb.list_utterances()
+
+
+@app.get("/api/utterances/{utterance_id}/audio")
+def utterance_audio(utterance_id: str):
+    path = kb.audio_file(utterance_id)
+    if path is None:
+        raise HTTPException(404, "Áudio não encontrado.")
+    return FileResponse(path, media_type=AUDIO_TYPES.get(path.suffix.lower(), "application/octet-stream"))
+
+
+class UtterancePatch(BaseModel):
+    reviewed_text: str | None = None
+    keep_for_training: bool | None = None
+
+
+@app.patch("/api/utterances/{utterance_id}")
+def patch_utterance(utterance_id: str, req: UtterancePatch):
+    ok = True
+    if req.reviewed_text is not None:
+        ok = kb.set_reviewed(utterance_id, req.reviewed_text) and ok
+    if req.keep_for_training is not None:
+        ok = kb.set_keep(utterance_id, req.keep_for_training) and ok
+    if not ok:
+        raise HTTPException(404, "Fala não encontrada.")
+    return {"id": utterance_id}
+
+
+@app.delete("/api/utterances/{utterance_id}")
+def delete_utterance(utterance_id: str):
+    if not kb.delete_utterance(utterance_id):
+        raise HTTPException(404, "Fala não encontrada.")
+    return {"deleted": utterance_id}
 
 
 async def _cancel_on_disconnect(request: Request, coro):
@@ -94,14 +147,29 @@ class SaveRequest(BaseModel):
     text: str
     name: str | None = None
     format: notes.Format = "txt"
+    # contexto da sessão, para a base de conhecimento (opcionais)
+    mode: str | None = None
+    inputs: list[str] = []
+    utterance_ids: list[str] = []
+    # nota já salva nesta sessão: atualiza esse arquivo em vez de criar outro
+    replace: str | None = None
 
 
 @app.post("/api/save")
 def save(req: SaveRequest):
     if not req.text.strip():
         raise HTTPException(400, "Texto vazio.")
-    path = notes.save_note(req.text, req.name, req.format)
-    return {"file": path.name, "path": str(path)}
+    path, updated = notes.save_note(req.text, req.name, req.format, replace=req.replace)
+    record_id = kb.save_record(
+        replace=req.replace if updated else None,
+        final_text=req.text.strip(),
+        note_file=path.name,
+        title=req.name,
+        mode=req.mode,
+        inputs=req.inputs,
+        utterance_ids=req.utterance_ids,
+    )
+    return {"file": path.name, "path": str(path), "record_id": record_id, "updated": updated}
 
 
 @app.get("/api/notes")

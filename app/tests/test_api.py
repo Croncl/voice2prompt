@@ -13,6 +13,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "NOTES_DIR", tmp_path / "notes")
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path / "config")
     monkeypatch.setattr(config, "GLOSSARY", "")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "kb")
     return TestClient(main.app)
 
 
@@ -55,10 +56,12 @@ def test_transcribe_acima_do_limite(client, monkeypatch):
 
 
 def test_transcribe(client, monkeypatch):
-    monkeypatch.setattr(stt, "transcribe_file", lambda path: ("olá", "pt"))
+    monkeypatch.setattr(stt, "transcribe_file", lambda path: stt.Transcription("olá", "pt"))
     r = client.post("/api/transcribe", files={"audio": ("rec.webm", b"x" * 100, "audio/webm")})
     assert r.status_code == 200
-    assert r.json() == {"text": "olá", "language": "pt"}
+    body = r.json()
+    assert (body["text"], body["language"]) == ("olá", "pt")
+    assert len(body["utterance_id"]) == 26
 
 
 def test_health_sem_ollama(client, monkeypatch):

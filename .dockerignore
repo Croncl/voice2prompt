@@ -1,0 +1,12 @@
+# Contexto de build = raiz do repositório; só app/ e knowledge/ entram na imagem.
+.git
+.env
+notes
+config
+data
+docs
+**/.venv
+**/tests
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
